@@ -135,24 +135,38 @@ typedef struct {
     dfuni_chip_mode_t chip_mode;
     uint8_t           internal_filter_idx; /* Chip's internal FIR preset index */
     uint8_t           i2c_addr_7bit;
+    uint8_t           i2c_addr_right_7bit; /* 0 => auto i2c_addr_7bit + 1 in Dual-Mono */
+    uint8_t           dpll_bandwidth;      /* 0..15 (ESS / AKM DPLL tuning) */
+    int16_t           thd_comp_c2;         /* 2nd-harmonic THD compensation */
+    int16_t           thd_comp_c3;         /* 3rd-harmonic THD compensation */
+    uint8_t           sound_color;         /* 0..3 (AKM Sound Color / ROHM tuning) */
+    bool              deemphasis_en;
+    bool              phase_invert;
     uint8_t           volume_step;
     bool              muted;
     bool              mclk_out_enabled;
     uint32_t          sample_rate_hz;
 } dfuni_runtime_config_t;
 
-#define DFUNI_RUNTIME_CONFIG_DEFAULT {      \
-    .source              = DFUNI_SRC_I2S_SLAVE, \
-    .target_dac_id       = 0u,              \
-    .ctrl_bus            = DFUNI_CTRL_I2C,  \
-    .audio_fmt           = DFUNI_AUDIO_I2S, \
-    .chip_mode           = DFUNI_MODE_STEREO, \
-    .internal_filter_idx = 0u,              \
-    .i2c_addr_7bit       = 0x48u,           \
+#define DFUNI_RUNTIME_CONFIG_DEFAULT {           \
+    .source              = DFUNI_SRC_I2S_SLAVE,  \
+    .target_dac_id       = 0u,                   \
+    .ctrl_bus            = DFUNI_CTRL_I2C,       \
+    .audio_fmt           = DFUNI_AUDIO_I2S,      \
+    .chip_mode           = DFUNI_MODE_STEREO,    \
+    .internal_filter_idx = 0u,                   \
+    .i2c_addr_7bit       = 0x48u,                \
+    .i2c_addr_right_7bit = 0u,                   \
+    .dpll_bandwidth      = 5u,                   \
+    .thd_comp_c2         = 0,                    \
+    .thd_comp_c3         = 0,                    \
+    .sound_color         = 0u,                   \
+    .deemphasis_en       = false,                \
+    .phase_invert        = false,                \
     .volume_step         = DSPMAX_VOL_DEFAULT_STEP, \
-    .muted               = false,           \
-    .mclk_out_enabled    = true,            \
-    .sample_rate_hz      = 48000u           \
+    .muted               = false,                \
+    .mclk_out_enabled    = true,                 \
+    .sample_rate_hz      = 48000u                \
 }
 
 #endif /* DFUNI_CONFIG_H */

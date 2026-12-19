@@ -13,11 +13,12 @@ See [`docs/DFUNI_SPEC.md`](docs/DFUNI_SPEC.md) and [`GPIO_PINOUT.md`](GPIO_PINOU
 | **[DFUni](https://github.com/markusweissenboeck5581-dot/DFUni)** | Modern Delta-Sigma DAC Controller (`|THD+N| >= 100 dB`, `I2C1`/`SPI1`) *(this repository)* |
 
 ## Status
-- Bootable RP2350 scaffold (`381 MHz` / `1.25 V` / Flash `÷5`, fallback `307.2 MHz @ 1.20 V`).
+- Bootable RP2350 firmware (`381 MHz` / `1.25 V` / Flash `÷5`, fallback `307.2 MHz @ 1.20 V`).
 - 56-chip catalog across 8 vendor groups (`Cirrus/Crystal`, `AKM`, `ESS Sabre`, `TI/Burr-Brown`, `Analog Dev`, `Wolfson`, `ROHM`, `NPC`) with strict `dfuni_enforce_spec()` validation.
-- Working `I2C1` + `SPI1` hardware bus drivers, OLED/Encoder browser, and UART CLI (`help`, `status`, `list`, `target`, `ctrl`, `mode`, `scan`, `pinout`).
-- Per-chip register drivers and streaming audio bridge PIOs are planned next phases.
+- **Phase 1 Complete:** Portable bus HAL (`src/dfuni_bus.h`), unified driver dispatcher (`src/dfuni_dac_driver.{h,c}`), and all 8 vendor family register drivers (`src/drivers/drv_*.c`) supporting Dual-Mono, soft-mute reconfiguration, internal filter presets, DPLL BW, Sound Color, and THD C2/C3 compensation.
+- Working `I2C1` + `SPI1` hardware bus drivers, OLED/Encoder browser, and UART CLI (`help`, `status`, `list`, `target`, `ctrl`, `audio`, `mode`, `filter`, `vol`, `mute`, `dpll`, `sc`, `probe`, `apply`, `scan`, `pinout`).
+- Live bit-perfect streaming audio bridge PIOs, full OLED submenu, and persistent Flash config are planned next phases.
 
 ## Validation
-- Host UBSan tests: `wsl.exe -d Ubuntu -- bash tests/run_all_tests.sh` (**1 / 1 PASS**, UBSan clean).
+- Host UBSan tests: `wsl.exe -d Ubuntu -- bash tests/run_all_tests.sh` (**2 / 2 PASS**, UBSan clean).
 - RP2350 Release build: `cmake --build build --config Release` (`381 MHz`, `1.25 V`, Flash `÷5`, `pico2`).

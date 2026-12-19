@@ -20,7 +20,20 @@
 - **ROHM (2):** `BD34301EKV`, `BD34352EKV`
 - **NPC (3):** `SM5861AP`, `SM5864AP`, `SM5865CM`
 
+## Phase 1 Status (Completed)
+- Portable bus HAL (`src/dfuni_bus.h`) + RP2350 `I2C1`/`SPI1` vtable (`src/dfuni_ctrl_bus.{h,c}` with `spi_mode` and repeated-start readback).
+- Unified dispatcher (`src/dfuni_dac_driver.{h,c}`) with strict `dfuni_enforce_spec()` sanitization, monotonic integer volume curves (`0.5 dB` atten, AKM/TI `0..0xFF`, 14-bit linear), and Dual-Mono `addr_L/addr_R` + `CS_L/CS_R` handling.
+- All 8 vendor family drivers implemented under `src/drivers/`:
+  - `drv_cirrus.c` (`CS4329/4390` HW, `CS4391A..4398/43122` 8-bit, `CS4399/43131/43198` 16-bit paged)
+  - `drv_akm.c` (`AK439x` SPI, `AK44xx` Velvet Sound I2C/SPI with `RSTN` sequencing, `SSLOW`, `SYNCE`, Sound Color)
+  - `drv_ess.c` (`ES9018/9026/9028/9038/9068` I2C, `ES9039` I2C + 3-byte SPI, OSF bypass, DPLL BW, THD C2/C3)
+  - `drv_ti_bb.c` (`PCM1794A/1798` HW, `PCM1730/1738/1791A/1792A/1795/1796` I2C/SPI)
+  - `drv_analog_dev.c` (`AD1853/1854` HW, `AD1852/1855/1955` 16-bit SPI with 14-bit linear volume)
+  - `drv_wolfson.c` (`WM8716/8740/8741/8742` 7-bit addr + 9-bit data framing, 5 FIR presets, `MODE8X`)
+  - `drv_rohm.c` (`BD34301EKV/BD34352EKV` I2C/SPI with reset delay & FIR tuning)
+  - `drv_npc.c` (`SM5861AP/5864AP/5865CM` HW-strapped `DF_BYPASS`)
+
 ## Roadmap (Next Development Phases)
-1. Per-chip SPI/I²C register driver modules (`src/drivers/drv_*.c`) with verified power-up & reset sequences.
-2. Live I²S / S/PDIF / DSD audio bridge PIOs & DMA path (reusing `DFMax`'s `rt02` & `rx_ring` architecture).
-3. Full Source/Target OLED submenu for internal filter banks, DPLL bandwidth, THD compensation, hardware volume, and dual-mono balancing.
+1. Live I²S / S/PDIF / DSD bit-perfect audio bridge PIOs & DMA path (reusing `DFMax`'s `rt02` & `rx_ring` architecture).
+2. Full Source/Target OLED submenu for internal filter banks, DPLL bandwidth, THD compensation, hardware volume, and dual-mono balancing.
+3. Persistent Flash configuration storage and optional external DF-Bypass oversampling.

@@ -31,6 +31,15 @@ pico_sdk_init()
 add_executable(DFUni
         DFUni.c
         src/dfuni_ctrl_bus.c
+        src/dfuni_dac_driver.c
+        src/drivers/drv_cirrus.c
+        src/drivers/drv_akm.c
+        src/drivers/drv_ess.c
+        src/drivers/drv_ti_bb.c
+        src/drivers/drv_analog_dev.c
+        src/drivers/drv_wolfson.c
+        src/drivers/drv_rohm.c
+        src/drivers/drv_npc.c
         src/ssd1309.c
         src/rotary_encoder.c
         src/volume_pot.c
