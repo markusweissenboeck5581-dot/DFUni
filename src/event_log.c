@@ -41,6 +41,8 @@ static const char *code_str(uint8_t code) {
         case EVT_FIFO_OVERRUN:       return "FIFO_OVER";
         case EVT_OSR_CLAMPED:        return "OSR_CLAMP";
         case EVT_MUTE_AUTO:          return "AUTO_MUTE";
+        case EVT_POST_DAC_OK:        return "DAC_OK";
+        case EVT_POST_DAC_ERR:       return "DAC_BUS_ERR";
         default:                     return "UNKNOWN";
     }
 }
@@ -117,7 +119,7 @@ void event_log_format_short(const event_entry_t *e, char *buf, size_t len) {
 
 void event_log_print_uart(void) {
     const uint32_t n = event_log_count();
-    printf("\n=== DSPMax Event Log (%lu entries) ===\n", (unsigned long)n);
+    printf("\n=== DFUni Event Log (%lu entries) ===\n", (unsigned long)n);
     if (n == 0u) {
         printf("  (empty)\n\n");
         return;

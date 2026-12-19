@@ -16,22 +16,57 @@
  *   - Fallback: 307.2 MHz (1536 MHz VCO / 5), VREG 1.20 V, QSPI Flash /4
  * ============================================================================ */
 
-#ifndef DFUNI_CLOCK_MHZ
-#define DFUNI_CLOCK_MHZ 381
+#ifndef DSPMAX_CLOCK_MHZ
+#ifdef DFUNI_CLOCK_MHZ
+#define DSPMAX_CLOCK_MHZ DFUNI_CLOCK_MHZ
+#else
+#define DSPMAX_CLOCK_MHZ 381
 #endif
-#define DFUNI_SYS_CLOCK_HZ      (DFUNI_CLOCK_MHZ * 1000000u)
-#define DFUNI_PLL_VCO_HZ        1524000000u
-#define DFUNI_PLL_POSTDIV1      4u
-#define DFUNI_PLL_POSTDIV2      1u
-#define DFUNI_FLASH_CLKDIV      5u
-#define DFUNI_VREG              VREG_VOLTAGE_1_25
+#endif
 
-#define DFUNI_FB_SYS_CLOCK_HZ   307200000u
-#define DFUNI_FB_PLL_VCO_HZ     1536000000u
-#define DFUNI_FB_PLL_POSTDIV1   5u
-#define DFUNI_FB_PLL_POSTDIV2   1u
-#define DFUNI_FB_FLASH_CLKDIV   4u
-#define DFUNI_FB_VREG           VREG_VOLTAGE_1_20
+#ifndef DFUNI_CLOCK_MHZ
+#define DFUNI_CLOCK_MHZ DSPMAX_CLOCK_MHZ
+#endif
+
+#define DSPMAX_SYS_CLOCK_HZ     (DSPMAX_CLOCK_MHZ * 1000000u)
+#if DSPMAX_CLOCK_MHZ == 381
+#define DSPMAX_PLL_VCO_HZ       1524000000u
+#define DSPMAX_PLL_POSTDIV1     4u
+#define DSPMAX_PLL_POSTDIV2     1u
+#define DSPMAX_FLASH_CLKDIV     5u
+#elif DSPMAX_CLOCK_MHZ == 404 || DSPMAX_CLOCK_MHZ == 408 || DSPMAX_CLOCK_MHZ == 424 || DSPMAX_CLOCK_MHZ == 432
+#define DSPMAX_PLL_VCO_HZ       (DSPMAX_SYS_CLOCK_HZ * 3u)
+#define DSPMAX_PLL_POSTDIV1     3u
+#define DSPMAX_PLL_POSTDIV2     1u
+#define DSPMAX_FLASH_CLKDIV     6u
+#else
+#error Unsupported DSPMax/DFUni clock profile
+#endif
+#if defined(PICO_FLASH_SPI_CLKDIV) && PICO_FLASH_SPI_CLKDIV != DSPMAX_FLASH_CLKDIV
+#error Flash divider mismatch
+#endif
+#define DSPMAX_VREG             VREG_VOLTAGE_1_25
+
+#define DSPMAX_FB_SYS_CLOCK_HZ  307200000u
+#define DSPMAX_FB_PLL_VCO_HZ    1536000000u
+#define DSPMAX_FB_PLL_POSTDIV1  5u
+#define DSPMAX_FB_PLL_POSTDIV2  1u
+#define DSPMAX_FB_FLASH_CLKDIV  4u
+#define DSPMAX_FB_VREG          VREG_VOLTAGE_1_20
+
+#define DFUNI_SYS_CLOCK_HZ      DSPMAX_SYS_CLOCK_HZ
+#define DFUNI_PLL_VCO_HZ        DSPMAX_PLL_VCO_HZ
+#define DFUNI_PLL_POSTDIV1      DSPMAX_PLL_POSTDIV1
+#define DFUNI_PLL_POSTDIV2      DSPMAX_PLL_POSTDIV2
+#define DFUNI_FLASH_CLKDIV      DSPMAX_FLASH_CLKDIV
+#define DFUNI_VREG              DSPMAX_VREG
+
+#define DFUNI_FB_SYS_CLOCK_HZ   DSPMAX_FB_SYS_CLOCK_HZ
+#define DFUNI_FB_PLL_VCO_HZ     DSPMAX_FB_PLL_VCO_HZ
+#define DFUNI_FB_PLL_POSTDIV1   DSPMAX_FB_PLL_POSTDIV1
+#define DFUNI_FB_PLL_POSTDIV2   DSPMAX_FB_PLL_POSTDIV2
+#define DFUNI_FB_FLASH_CLKDIV   DSPMAX_FB_FLASH_CLKDIV
+#define DFUNI_FB_VREG           DSPMAX_FB_VREG
 
 /* --- Audio Source Pins (shared Pico 2 layout) --- */
 #define DSPMAX_I2S_IN_DATA_PIN      1u
@@ -39,10 +74,14 @@
 #define DSPMAX_I2S_IN_LRCLK_PIN     3u
 #define DSPMAX_SPDIF_IN_PIN         5u
 
-/* --- Serial Audio Output to Delta-Sigma DAC --- */
+/* --- Serial Audio Output to Delta-Sigma DAC (1-wire SE ONLY — never touch GP7/10/11/22/26/27!) --- */
 #define DFUNI_DAC_DATA_PIN          6u  /* I2S / LJ / RJ serial data out */
 #define DFUNI_DAC_BCK_PIN           14u /* BCK */
 #define DFUNI_DAC_LRCK_PIN          15u /* LRCK / WS */
+
+#define DSPMAX_DAC_OUT_DOL_PIN      DFUNI_DAC_DATA_PIN
+#define DSPMAX_DAC_OUT_BCKO_PIN     DFUNI_DAC_BCK_PIN
+#define DSPMAX_DAC_OUT_WCKO_PIN     DFUNI_DAC_LRCK_PIN
 
 /* --- Isolated DAC Control Buses (NO sharing with OLED I2C0!) --- */
 #define DFUNI_CTRL_I2C_PORT         i2c1
@@ -72,6 +111,10 @@
 #define DSPMAX_VOL_POT_ADC_CH       2u
 #define DSPMAX_VOL_STEPS_MAX        100u
 #define DSPMAX_VOL_DEFAULT_STEP     80u
+#define DSPMAX_VOL_DIM_STEP         54u
+#define DSPMAX_VOL_MIN_DB           (-80.0f)
+#define DSPMAX_ISO_HEADROOM_DB      (-4.0f)
+#define DSPMAX_VOL_RAMP_DEFAULT_MS  12u
 
 /* --- Dual-TCXO & MCLK (reuses tcxo_ctrl.{h,c}) --- */
 #define DSPMAX_MCLK_OUT_PIN         13u
@@ -88,17 +131,69 @@
 #define DSPMAX_UART_RX_PIN          17u
 #define DSPMAX_MUTE_RELAY_PIN       12u
 
-/* --- Compatibility enums for reused tcxo_ctrl / volume_pot --- */
+/* --- Audio, Oversampling & DMA Block Parameters --- */
+#define DSPMAX_DEFAULT_FS_HZ        48000u
+#define DSPMAX_OSR_1X               1u
+#define DSPMAX_OSR_2X               2u
+#define DSPMAX_OSR_4X               4u
+#define DSPMAX_OSR_8X               8u
+#define DSPMAX_OSR_MAX              DSPMAX_OSR_8X
+#define DSPMAX_MAX_INPUT_FRAMES     8u
+#define DSPMAX_MAX_OSR_SAMPLES      32u
+#define DSPMAX_VCXO_MAX_PPM         1000.0f
+#define DSPMAX_FIFO_DEFAULT_FRAMES  64u
+
+/* --- Noise-Shaper Order --- */
+#define DSPMAX_SHAPER_OFF           0u
+#define DSPMAX_SHAPER_1ST           1u
+#define DSPMAX_SHAPER_2ND           2u
+
+/* --- Compatibility & DSP enums --- */
 typedef enum {
     DSPMAX_CLK_FAMILY_44K = 0,
     DSPMAX_CLK_FAMILY_48K = 1
 } dspmax_clk_family_t;
 
 typedef enum {
+    DSPMAX_CLK_ASYNC_VCXO = 0,
+    DSPMAX_CLK_SYNC_SLAVE = 1
+} dspmax_clk_mode_t;
+
+typedef enum {
+    DSPMAX_CLK_SRC_AUTO     = 0,
+    DSPMAX_CLK_SRC_INTERNAL = 1,
+    DSPMAX_CLK_SRC_EXT_TCXO = 2
+} dspmax_clk_source_t;
+
+typedef enum {
+    DSPMAX_VCXO_BW_SLOW   = 0,
+    DSPMAX_VCXO_BW_NORMAL = 1,
+    DSPMAX_VCXO_BW_FAST   = 2
+} dspmax_vcxo_bw_t;
+
+typedef enum {
+    DSPMAX_VOL_CURVE_PERC = 0,
+    DSPMAX_VOL_CURVE_LOG  = 1,
+    DSPMAX_VOL_CURVE_LIN  = 2
+} dspmax_vol_curve_t;
+
+typedef enum {
     DSPMAX_POT_FLT_OFF   = 0,
     DSPMAX_POT_FLT_MED   = 1,
     DSPMAX_POT_FLT_STEEP = 2
 } dspmax_pot_flt_t;
+
+/* Persistent IDs matching DSPMax/DFMax FIR profiles */
+typedef enum {
+    DSPMAX_FILTER_SHARP      = 0,
+    DSPMAX_FILTER_SLOW       = 1,
+    DSPMAX_FILTER_APODIZING  = 2,
+    DSPMAX_FILTER_MIN_SHARP  = 3,
+    DSPMAX_FILTER_MIN_SLOW   = 4,
+    DSPMAX_FILTER_LOW_DISP   = 5,
+    DSPMAX_FILTER_SUPER_SLOW = 6,
+    DSPMAX_FILTER_NOS        = 7
+} dspmax_filter_mode_t;
 
 typedef enum {
     DFUNI_SRC_I2S_SLAVE = 0,
@@ -128,45 +223,79 @@ typedef enum {
 } dfuni_chip_mode_t;
 
 typedef struct {
-    dfuni_source_t    source;
-    uint16_t          target_dac_id;
-    dfuni_ctrl_bus_t  ctrl_bus;
-    dfuni_audio_fmt_t audio_fmt;
-    dfuni_chip_mode_t chip_mode;
-    uint8_t           internal_filter_idx; /* Chip's internal FIR preset index */
-    uint8_t           i2c_addr_7bit;
-    uint8_t           i2c_addr_right_7bit; /* 0 => auto i2c_addr_7bit + 1 in Dual-Mono */
-    uint8_t           dpll_bandwidth;      /* 0..15 (ESS / AKM DPLL tuning) */
-    int16_t           thd_comp_c2;         /* 2nd-harmonic THD compensation */
-    int16_t           thd_comp_c3;         /* 3rd-harmonic THD compensation */
-    uint8_t           sound_color;         /* 0..3 (AKM Sound Color / ROHM tuning) */
-    bool              deemphasis_en;
-    bool              phase_invert;
-    uint8_t           volume_step;
-    bool              muted;
-    bool              mclk_out_enabled;
-    uint32_t          sample_rate_hz;
+    dfuni_source_t       source;
+    uint16_t             target_dac_id;
+    dfuni_ctrl_bus_t     ctrl_bus;
+    dfuni_audio_fmt_t    audio_fmt;
+    dfuni_chip_mode_t    chip_mode;
+    uint8_t              internal_filter_idx; /* Chip's internal FIR preset index */
+    uint8_t              i2c_addr_7bit;
+    uint8_t              i2c_addr_right_7bit; /* 0 => auto i2c_addr_7bit + 1 in Dual-Mono */
+    uint8_t              dpll_bandwidth;      /* 0..15 (ESS / AKM DPLL tuning) */
+    int16_t              thd_comp_c2;         /* 2nd-harmonic THD compensation */
+    int16_t              thd_comp_c3;         /* 3rd-harmonic THD compensation */
+    uint8_t              sound_color;         /* 0..3 (AKM Sound Color / ROHM tuning) */
+    bool                 deemphasis_en;
+    bool                 phase_invert;
+    uint8_t              volume_step;
+    bool                 muted;
+    bool                 mclk_out_enabled;
+    uint32_t             sample_rate_hz;
+
+    /* DSPMax DSP, Clocking & Volume Engine Parameters */
+    dspmax_filter_mode_t filter_mode;
+    uint8_t              osr_factor;          /* 1, 2, 4, or 8 */
+    uint8_t              output_bits;         /* 24, 20, 18, or 16 */
+    bool                 dither_enabled;
+    uint8_t              shaper_order;        /* 0, 1, or 2 */
+    bool                 slew_limit;          /* true = SLOW 2/4mA, false = FAST 12mA */
+    dspmax_clk_source_t  clk_source;          /* INTERNAL default / AUTO / EXT_TCXO */
+    dspmax_clk_mode_t    clk_mode;            /* ASYNC default / SYNC */
+    dspmax_vcxo_bw_t     vcxo_bw;
+    uint16_t             fifo_target_frames;  /* 64 default (64..2048) */
+    bool                 auto_fs;
+    dspmax_vol_curve_t   vol_curve;
+    dspmax_pot_flt_t     vol_pot_filter;
+    bool                 vol_pot_enabled;
+    uint8_t              vol_ramp_ms;         /* 12, 25, or 50 ms */
+    bool                 hw_vol_sync;         /* true = DAC I2C/SPI volume, false = DSP Q0.31 */
 } dfuni_runtime_config_t;
 
-#define DFUNI_RUNTIME_CONFIG_DEFAULT {           \
-    .source              = DFUNI_SRC_I2S_SLAVE,  \
-    .target_dac_id       = 0u,                   \
-    .ctrl_bus            = DFUNI_CTRL_I2C,       \
-    .audio_fmt           = DFUNI_AUDIO_I2S,      \
-    .chip_mode           = DFUNI_MODE_STEREO,    \
-    .internal_filter_idx = 0u,                   \
-    .i2c_addr_7bit       = 0x48u,                \
-    .i2c_addr_right_7bit = 0u,                   \
-    .dpll_bandwidth      = 5u,                   \
-    .thd_comp_c2         = 0,                    \
-    .thd_comp_c3         = 0,                    \
-    .sound_color         = 0u,                   \
-    .deemphasis_en       = false,                \
-    .phase_invert        = false,                \
+#define DFUNI_RUNTIME_CONFIG_DEFAULT {              \
+    .source              = DFUNI_SRC_I2S_SLAVE,     \
+    .target_dac_id       = 0u,                      \
+    .ctrl_bus            = DFUNI_CTRL_I2C,          \
+    .audio_fmt           = DFUNI_AUDIO_I2S,         \
+    .chip_mode           = DFUNI_MODE_STEREO,       \
+    .internal_filter_idx = 0u,                      \
+    .i2c_addr_7bit       = 0x48u,                   \
+    .i2c_addr_right_7bit = 0u,                      \
+    .dpll_bandwidth      = 5u,                      \
+    .thd_comp_c2         = 0,                       \
+    .thd_comp_c3         = 0,                       \
+    .sound_color         = 0u,                      \
+    .deemphasis_en       = false,                   \
+    .phase_invert        = false,                   \
     .volume_step         = DSPMAX_VOL_DEFAULT_STEP, \
-    .muted               = false,                \
-    .mclk_out_enabled    = true,                 \
-    .sample_rate_hz      = 48000u                \
+    .muted               = false,                   \
+    .mclk_out_enabled    = true,                    \
+    .sample_rate_hz      = DSPMAX_DEFAULT_FS_HZ,    \
+    .filter_mode         = DSPMAX_FILTER_SHARP,     \
+    .osr_factor          = DSPMAX_OSR_1X,           \
+    .output_bits         = 24u,                     \
+    .dither_enabled      = true,                    \
+    .shaper_order        = DSPMAX_SHAPER_1ST,       \
+    .slew_limit          = true,                    \
+    .clk_source          = DSPMAX_CLK_SRC_INTERNAL, \
+    .clk_mode            = DSPMAX_CLK_ASYNC_VCXO,   \
+    .vcxo_bw             = DSPMAX_VCXO_BW_NORMAL,   \
+    .fifo_target_frames  = DSPMAX_FIFO_DEFAULT_FRAMES, \
+    .auto_fs             = true,                    \
+    .vol_curve           = DSPMAX_VOL_CURVE_PERC,   \
+    .vol_pot_filter      = DSPMAX_POT_FLT_STEEP,    \
+    .vol_pot_enabled     = true,                    \
+    .vol_ramp_ms         = DSPMAX_VOL_RAMP_DEFAULT_MS, \
+    .hw_vol_sync         = true                     \
 }
 
 #endif /* DFUNI_CONFIG_H */

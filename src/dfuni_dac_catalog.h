@@ -253,6 +253,14 @@ static inline uint32_t dfuni_enforce_spec(dfuni_runtime_config_t *cfg) {
     if (cfg->ctrl_bus == DFUNI_CTRL_I2C && cfg->i2c_addr_7bit == 0u) {
         cfg->i2c_addr_7bit = d->i2c_addr_7bit;
     }
+    if (cfg->osr_factor != 1u && cfg->osr_factor != 2u &&
+        cfg->osr_factor != 4u && cfg->osr_factor != 8u) {
+        cfg->osr_factor = 1u;
+    }
+    while (cfg->osr_factor > 1u &&
+           ((uint64_t)cfg->sample_rate_hz * (uint64_t)cfg->osr_factor) > (uint64_t)d->max_fs_hz) {
+        cfg->osr_factor = (uint8_t)(cfg->osr_factor / 2u);
+    }
     return adj;
 }
 

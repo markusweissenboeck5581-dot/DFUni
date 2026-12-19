@@ -41,7 +41,9 @@ typedef enum {
     EVT_FIFO_UNDERRUN,      /* arg = Anzahl seit letzter Pruefung */
     EVT_FIFO_OVERRUN,       /* arg = Anzahl seit letzter Pruefung */
     EVT_OSR_CLAMPED,        /* arg = neuer OSR-Faktor */
-    EVT_MUTE_AUTO           /* arg = 1 (ein) / 0 (aus) */
+    EVT_MUTE_AUTO,          /* arg = 1 (ein) / 0 (aus) */
+    EVT_POST_DAC_OK,        /* arg = chip ID raw */
+    EVT_POST_DAC_ERR        /* arg = failed write count */
 } event_code_t;
 
 typedef struct {

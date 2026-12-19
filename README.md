@@ -1,6 +1,6 @@
 # DFUni — Universal Modern Delta-Sigma DAC Controller (RP2350 / Pico 2)
 
-Standalone controller scaffold for **modern high-performance Delta-Sigma DACs (`|THD+N| >= 100 dB`)** with isolated hardware **`I2C1` (`GP10/11`)** and **`SPI1` (`GP26/27 + CS_L GP22 / CS_R GP7`)** control buses. Companion project to **`DFMax`** (heritage Multibit & R-2R digital filter); original `DSPMax` remains untouched.
+Standalone controller and **full `DSPMax`/`DFMax` dual-core oversampling audio engine** for **modern high-performance Delta-Sigma DACs (`|THD+N| >= 100 dB`)** with isolated hardware **`I2C1` (`GP10/11`)** and **`SPI1` (`GP26/27 + CS_L GP22 / CS_R GP7`)** control buses. Companion project to **`DFMax`** (heritage Multibit & R-2R digital filter); original `DSPMax` remains untouched.
 
 See [`docs/DFUNI_SPEC.md`](docs/DFUNI_SPEC.md) and [`GPIO_PINOUT.md`](GPIO_PINOUT.md) for architecture and wiring.
 
@@ -10,15 +10,17 @@ See [`docs/DFUNI_SPEC.md`](docs/DFUNI_SPEC.md) and [`GPIO_PINOUT.md`](GPIO_PINOU
 |---|---|
 | [DSP_max](https://github.com/markusweissenboeck5581-dot/DSP_max) | Original baseline (kept intact) |
 | [DFMax](https://github.com/markusweissenboeck5581-dot/DFMax) | Heritage Multibit & R-2R Digital Filter |
-| **[DFUni](https://github.com/markusweissenboeck5581-dot/DFUni)** | Modern Delta-Sigma DAC Controller (`|THD+N| >= 100 dB`, `I2C1`/`SPI1`) *(this repository)* |
+| **[DFUni](https://github.com/markusweissenboeck5581-dot/DFUni)** | Modern Delta-Sigma DAC Controller + DSPMax Engine *(this repository)* |
 
-## Status
-- Bootable RP2350 firmware (`381 MHz` / `1.25 V` / Flash `÷5`, fallback `307.2 MHz @ 1.20 V`).
-- 56-chip catalog across 8 vendor groups (`Cirrus/Crystal`, `AKM`, `ESS Sabre`, `TI/Burr-Brown`, `Analog Dev`, `Wolfson`, `ROHM`, `NPC`) with strict `dfuni_enforce_spec()` validation.
-- **Phase 1 Complete:** Portable bus HAL (`src/dfuni_bus.h`), unified driver dispatcher (`src/dfuni_dac_driver.{h,c}`), and all 8 vendor family register drivers (`src/drivers/drv_*.c`) supporting Dual-Mono, soft-mute reconfiguration, internal filter presets, DPLL BW, Sound Color, and THD C2/C3 compensation.
-- Working `I2C1` + `SPI1` hardware bus drivers, OLED/Encoder browser, and UART CLI (`help`, `status`, `list`, `target`, `ctrl`, `audio`, `mode`, `filter`, `vol`, `mute`, `dpll`, `sc`, `probe`, `apply`, `scan`, `pinout`).
-- Live bit-perfect streaming audio bridge PIOs, full OLED submenu, and persistent Flash config are planned next phases.
+## Features (DSPMax Parity + 56 Delta-Sigma DACs)
+- **RP2350 Clock & Power:** `381 MHz` (`1524 MHz VCO / 4`), `1.25 V` VREG, QSPI Flash `÷5 = 76.2 MHz`, watchdog-safe fallback `307.2 MHz @ 1.20 V`.
+- **Dual-Core 3-Stage Fixed-Point FIR Engine:** Core 0 = Left, Core 1 = Right (100% RAM-resident), Q3.29 / Q2.30 / 64-bit accumulators, all **7 audiophile FIR profiles** (`Sharp 255T`, `Slow 63T`, `Apodizing 127T`, `MinPh Sharp 96T`, `MinPh Slow 48T`, `Low Disp 64T`, `Super Slow 8T`), legal `1×/2×/4×/8×` OSR per target DAC `max_fs_hz`.
+- **Live 1-Wire Serial Audio Bridge:** `PIO0 SM0` I²S-Slave RX (`GP1/2/3`) → 32 KB de-jittering SRAM ring (default `64` frames, selectable `64..2048`), `PIO1 SM0` 64-BCK `I2S / LJ / RJ` TX strictly isolated on `GP6/14/15` (`MCLK` on `GP13`), `PIO2 SM1` hardware Auto-Fs (`44.1..192 kHz`), `Soft-VCXO` (`ASYNC` default / `SYNC`), and optional Dual-TCXO (`22.5792 / 24.5760 MHz`).
+- **56-DAC Catalog & 8 Vendor Drivers:** `Cirrus/Crystal`, `AKM`, `ESS Sabre`, `TI/Burr-Brown`, `Analog Dev`, `Wolfson`, `ROHM`, `NPC` with strict `dfuni_enforce_spec()`, Dual-Mono `addr_L/addr_R` & `CS_L/CS_R`, internal filter presets, DPLL BW, Sound Color, THD C2/C3, De-emphasis, and Phase Invert.
+- **Volume, Dither & Noise Shaper:** Switchable **DAC Hardware Volume (`I2C1`/`SPI1`)** or **DSP 64-bit Q0.31 Volume** (`Perc/Log/Lin` curves, `12/25/50 ms` ramp, `-20 dB` Studio Dim, `-4 dB` ISO headroom during OSR), `ADC2` 10 kΩ Volume Pot (`GP28`, adaptive 2nd-order LPF + 3-point calibration), TPDF Dither, and 0/1st/2nd-order Q32.32 Noise Shaper.
+- **Integrated 64-bit Signal Generator:** `sine`, `sweep`, `white`, `impulse`, `square`, `imd` (CCIF 19+20k), and `jtest` with 13 presets.
+- **Trouble-Free Setup & Diagnostics:** CRC32 Flash config store (`save` / `factory` + 3 s boot-button reset), 32-entry SRAM Event Log Viewer (`!` alert flag), POST (`OLED`, `Pot`, `DAC Probe`), Mute Relay supervisor (`GP12`, 300 ms delay), RT-01 `perf` diagnostics, CPU-load LED heartbeat (`GP25`), and full **`Source → Target (DAC) → DSP & Audio → System`** SSD1309 OLED GUI + synchronized `115200 8N1` USART CLI.
 
 ## Validation
-- Host UBSan tests: `wsl.exe -d Ubuntu -- bash tests/run_all_tests.sh` (**2 / 2 PASS**, UBSan clean).
-- RP2350 Release build: `cmake --build build --config Release` (`381 MHz`, `1.25 V`, Flash `÷5`, `pico2`).
+- Host UBSan tests: `wsl.exe -d Ubuntu -- bash tests/run_all_tests.sh`
+- RP2350 Release build: `cmake --build build --config Release` (`381 MHz`, `1.25 V`, Flash `÷5`, `pico2`)
