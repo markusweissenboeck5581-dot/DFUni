@@ -229,6 +229,47 @@ static const char *menu_title(menu_state_t s) {
     }
 }
 
+static uint8_t target_opts_kind(const dfuni_dac_desc_t *d) {
+    if (!d) return 0u;
+    if (d->vendor == DFUNI_VENDOR_TI_BB) {
+        if (strncmp(d->cli_name, "pcm5", 4) == 0) {
+            return 4u; /* TI PCM5121/5122/5141/5142/5242/5252 Page 0 */
+        }
+        if ((d->cap_flags & (DFUNI_CCAP_I2C | DFUNI_CCAP_SPI)) == (DFUNI_CCAP_I2C | DFUNI_CCAP_SPI)) {
+            return 1u; /* TI PCM1791/1791A/1792/1792A/1795/1796 dual-bus */
+        }
+    }
+    if (strcmp(d->cli_name, "ad1955") == 0) {
+        return 3u; /* Analog Devices AD1955 */
+    }
+    return 0u; /* Default 13-item layout */
+}
+
+static const char *ti_os_short(uint8_t os) {
+    if (os == 1u) return "128x";
+    if (os == 2u) return "32x";
+    return "64x";
+}
+
+static const char *ti_ats_short(uint8_t ats) {
+    if (ats == 1u) return "fs/2";
+    if (ats == 2u) return "fs/4";
+    if (ats == 3u) return "fs/8";
+    return "fs/1";
+}
+
+static const char *ti_dz_short(uint8_t dz) {
+    if (dz == 1u) return "Even";
+    if (dz == 2u) return "96h";
+    return "OFF";
+}
+
+static const char *ad1955_mclk_short(uint8_t mode) {
+    if (mode == 1u) return "512fs";
+    if (mode == 2u) return "768fs";
+    return "256fs";
+}
+
 static uint8_t menu_item_count(menu_state_t s) {
     switch (s) {
         case MENU_STATE_MAIN:          return 5u;  /* Source, Target, DSP, System, Close */
@@ -241,7 +282,15 @@ static uint8_t menu_item_count(menu_state_t s) {
         case MENU_STATE_TARGET:        return 4u;  /* Select DAC, Target Opts, Pinout, Back */
         case MENU_STATE_TARGET_VENDOR: return (uint8_t)(DFUNI_VENDOR_COUNT + 1u);
         case MENU_STATE_TARGET_CHIP:   return (uint8_t)(count_vendor_chips(g_selected_vendor) + 1u);
-        case MENU_STATE_TARGET_OPTS:   return 13u; /* 12 opts + Back */
+        case MENU_STATE_TARGET_OPTS: {
+            dfuni_runtime_config_t cfg;
+            audio_engine_get_config(&cfg);
+            const uint8_t k = target_opts_kind(dfuni_dac_find(cfg.target_dac_id));
+            if (k == 1u) return 20u; /* TI PCM179x dual-bus */
+            if (k == 3u) return 18u; /* AD1955 */
+            if (k == 4u) return 15u; /* TI PCM5xxx Page 0 */
+            return 13u;              /* Default */
+        }
         case MENU_STATE_DSP:           return 5u;  /* Volume, Filter, OSR, Quantizer, Back */
         case MENU_STATE_VOLUME:        return 9u;  /* Level, Mute, Dim, VolMode, Src, Curve, PotFlt, Ramp, Back */
         case MENU_STATE_FILTER:        return (uint8_t)(FILTER_PROFILE_COUNT + 1u);
@@ -355,22 +404,97 @@ static void menu_item_label(menu_state_t s, uint8_t idx, char *buf, size_t len) 
             snprintf(buf, len, "%c%-13.13s -%u", (c->id == d->id) ? '*' : ' ', c->oled_name, (unsigned)c->thdn_neg_db);
             break;
         }
-        case MENU_STATE_TARGET_OPTS:
-            switch (idx) {
-                case 0u:  snprintf(buf, len, " Ctrl: %s", dfuni_ctrl_name(cfg.ctrl_bus)); break;
-                case 1u:  snprintf(buf, len, " Audio: %s", dfuni_audio_name(cfg.audio_fmt)); break;
-                case 2u:  snprintf(buf, len, " Mode: %s", dfuni_mode_name(cfg.chip_mode)); break;
-                case 3u:  snprintf(buf, len, " IntF: %s", dfuni_drv_filter_name(cfg.target_dac_id, cfg.internal_filter_idx)); break;
-                case 4u:  snprintf(buf, len, " DPLL BW: %u", (unsigned)cfg.dpll_bandwidth); break;
-                case 5u:  snprintf(buf, len, " SoundClr: %u", (unsigned)cfg.sound_color); break;
-                case 6u:  snprintf(buf, len, "%cPhase Inv: %s", cfg.phase_invert ? '*' : ' ', cfg.phase_invert ? "ON" : "OFF"); break;
-                case 7u:  snprintf(buf, len, "%cDe-Emph: %s", cfg.deemphasis_en ? '*' : ' ', cfg.deemphasis_en ? "ON" : "OFF"); break;
-                case 8u:  snprintf(buf, len, "%cMCLK GP13: %s", cfg.mclk_out_enabled ? '*' : ' ', cfg.mclk_out_enabled ? "ON" : "OFF"); break;
-                case 9u:  snprintf(buf, len, " PIO Slew: %s", cfg.slew_limit ? "LIM" : "OFF"); break;
-                case 10u: snprintf(buf, len, " > I2C1 Scan (UART)"); break;
-                default:  snprintf(buf, len, " > Probe [%s]", drv.chip_present ? "OK" : "ERR"); break;
+        case MENU_STATE_TARGET_OPTS: {
+            const uint8_t kind = target_opts_kind(d);
+            if (kind == 1u) {
+                switch (idx) {
+                    case 0u:
+                        if (drv.fallback_used) snprintf(buf, len, " Ctrl: I2C->SPI");
+                        else snprintf(buf, len, " Ctrl: %s", dfuni_ctrl_name(cfg.ctrl_bus));
+                        break;
+                    case 1u:  snprintf(buf, len, " Audio: %s", dfuni_audio_name(cfg.audio_fmt)); break;
+                    case 2u:  snprintf(buf, len, " Mode: %s", dfuni_mode_name(cfg.chip_mode)); break;
+                    case 3u:  snprintf(buf, len, " IntF: %s", dfuni_drv_filter_name(cfg.target_dac_id, cfg.internal_filter_idx)); break;
+                    case 4u:  snprintf(buf, len, " OS Rate: %s", ti_os_short(cfg.ti_os_rate)); break;
+                    case 5u:  snprintf(buf, len, "%cPhase Inv: %s", cfg.phase_invert ? '*' : ' ', cfg.phase_invert ? "ON" : "OFF"); break;
+                    case 6u:  snprintf(buf, len, "%cDe-Emph: %s", cfg.deemphasis_en ? '*' : ' ', cfg.deemphasis_en ? "ON" : "OFF"); break;
+                    case 7u:  snprintf(buf, len, " Mute Ramp: %s", ti_ats_short(cfg.ti_ats_rate)); break;
+                    case 8u:  snprintf(buf, len, "%cInf Zero: %s", cfg.ti_inzd_mute ? '*' : ' ', cfg.ti_inzd_mute ? "ON" : "OFF"); break;
+                    case 9u:  snprintf(buf, len, "%cDF Stereo: %s", cfg.ti_dfms_stereo ? '*' : ' ', cfg.ti_dfms_stereo ? "ON" : "OFF"); break;
+                    case 10u: snprintf(buf, len, "%cPCM Zero: %s", cfg.ti_pcmz_en ? '*' : ' ', cfg.ti_pcmz_en ? "ON" : "OFF"); break;
+                    case 11u: snprintf(buf, len, " DSD Zero: %s", ti_dz_short(cfg.ti_dz_mode)); break;
+                    case 12u: snprintf(buf, len, "%cDAC Out: %s", !cfg.dac_power_down ? '*' : ' ', cfg.dac_power_down ? "OFF" : "ON"); break;
+                    case 13u: snprintf(buf, len, " I2C Addr: 0x%02X", (unsigned)cfg.i2c_addr_7bit); break;
+                    case 14u: snprintf(buf, len, "%cMCLK GP13: %s", cfg.mclk_out_enabled ? '*' : ' ', cfg.mclk_out_enabled ? "ON" : "OFF"); break;
+                    case 15u: snprintf(buf, len, " PIO Slew: %s", cfg.slew_limit ? "LIM" : "OFF"); break;
+                    case 16u: snprintf(buf, len, " > Soft Reset"); break;
+                    case 17u: snprintf(buf, len, " > I2C1 Scan (UART)"); break;
+                    default:  snprintf(buf, len, " > Probe [%s]", drv.chip_present ? "OK" : "ERR"); break;
+                }
+            } else if (kind == 3u) {
+                switch (idx) {
+                    case 0u:  snprintf(buf, len, " Ctrl: %s", dfuni_ctrl_name(cfg.ctrl_bus)); break;
+                    case 1u:  snprintf(buf, len, " Audio: %s", dfuni_audio_name(cfg.audio_fmt)); break;
+                    case 2u:  snprintf(buf, len, " Mode: %s", dfuni_mode_name(cfg.chip_mode)); break;
+                    case 3u:  snprintf(buf, len, " MCLK Mode: %s", ad1955_mclk_short(cfg.ad1955_mclk_mode)); break;
+                    case 4u:  snprintf(buf, len, "%cDe-Emph: %s", cfg.deemphasis_en ? '*' : ' ', cfg.deemphasis_en ? "ON" : "OFF"); break;
+                    case 5u:  snprintf(buf, len, " Zero Flg: %s", cfg.ad1955_zflag_low ? "LOW" : "HIGH"); break;
+                    case 6u:  snprintf(buf, len, " SACD Rate: %s", (cfg.ad1955_sacd_cfg & 0x20u) ? "128fs" : "64fs"); break;
+                    case 7u:  snprintf(buf, len, " SACD Mode: %s", (cfg.ad1955_sacd_cfg & 0x10u) ? "Phase" : "Norm"); break;
+                    case 8u:  snprintf(buf, len, " SACD Ph: %u", (unsigned)((cfg.ad1955_sacd_cfg >> 2) & 0x03u)); break;
+                    case 9u:  snprintf(buf, len, "%cSACD Inv: %s", (cfg.ad1955_sacd_cfg & 0x02u) ? '*' : ' ', (cfg.ad1955_sacd_cfg & 0x02u) ? "ON" : "OFF"); break;
+                    case 10u: snprintf(buf, len, " SACD Clk: %s", (cfg.ad1955_sacd_cfg & 0x01u) ? "Fall" : "Rise"); break;
+                    case 11u: snprintf(buf, len, " SACD Role: %s", (cfg.ad1955_sacd_cfg & 0x40u) ? "Mst" : "Slv"); break;
+                    case 12u: snprintf(buf, len, "%cPower-Dn: %s", cfg.dac_power_down ? '*' : ' ', cfg.dac_power_down ? "ON" : "OFF"); break;
+                    case 13u: snprintf(buf, len, "%cPhase Inv: %s", cfg.phase_invert ? '*' : ' ', cfg.phase_invert ? "ON" : "OFF"); break;
+                    case 14u: snprintf(buf, len, "%cMCLK GP13: %s", cfg.mclk_out_enabled ? '*' : ' ', cfg.mclk_out_enabled ? "ON" : "OFF"); break;
+                    case 15u: snprintf(buf, len, " PIO Slew: %s", cfg.slew_limit ? "LIM" : "OFF"); break;
+                    default:  snprintf(buf, len, " > Soft Reset"); break;
+                }
+            } else if (kind == 4u) {
+                switch (idx) {
+                    case 0u:
+                        if (drv.fallback_used) snprintf(buf, len, " Ctrl: I2C->SPI");
+                        else snprintf(buf, len, " Ctrl: %s", dfuni_ctrl_name(cfg.ctrl_bus));
+                        break;
+                    case 1u:  snprintf(buf, len, " Audio: %s", dfuni_audio_name(cfg.audio_fmt)); break;
+                    case 2u:  snprintf(buf, len, " Mode: %s", dfuni_mode_name(cfg.chip_mode)); break;
+                    case 3u:  snprintf(buf, len, " IntF: %s", dfuni_drv_filter_name(cfg.target_dac_id, cfg.internal_filter_idx)); break;
+                    case 4u:  snprintf(buf, len, "%cDe-Emph: %s", cfg.deemphasis_en ? '*' : ' ', cfg.deemphasis_en ? "ON" : "OFF"); break;
+                    case 5u:  snprintf(buf, len, "%cAuto-Mute: %s", cfg.ti_inzd_mute ? '*' : ' ', cfg.ti_inzd_mute ? "ON" : "OFF"); break;
+                    case 6u:  snprintf(buf, len, "%cPower-Dn: %s", cfg.dac_power_down ? '*' : ' ', cfg.dac_power_down ? "ON" : "OFF"); break;
+                    case 7u:  snprintf(buf, len, "%cPhase Inv: %s", cfg.phase_invert ? '*' : ' ', cfg.phase_invert ? "ON" : "OFF"); break;
+                    case 8u:  snprintf(buf, len, " I2C Addr: 0x%02X", (unsigned)cfg.i2c_addr_7bit); break;
+                    case 9u:  snprintf(buf, len, "%cMCLK GP13: %s", cfg.mclk_out_enabled ? '*' : ' ', cfg.mclk_out_enabled ? "ON" : "OFF"); break;
+                    case 10u: snprintf(buf, len, " PIO Slew: %s", cfg.slew_limit ? "LIM" : "OFF"); break;
+                    case 11u: snprintf(buf, len, " > Soft Reset"); break;
+                    case 12u: snprintf(buf, len, " > I2C1 Scan (UART)"); break;
+                    default:  snprintf(buf, len, " > Probe [%s]", drv.chip_present ? "OK" : "ERR"); break;
+                }
+            } else {
+                switch (idx) {
+                    case 0u:
+                        if (drv.fallback_used) {
+                            snprintf(buf, len, " Ctrl: I2C->SPI");
+                        } else {
+                            snprintf(buf, len, " Ctrl: %s", dfuni_ctrl_name(cfg.ctrl_bus));
+                        }
+                        break;
+                    case 1u:  snprintf(buf, len, " Audio: %s", dfuni_audio_name(cfg.audio_fmt)); break;
+                    case 2u:  snprintf(buf, len, " Mode: %s", dfuni_mode_name(cfg.chip_mode)); break;
+                    case 3u:  snprintf(buf, len, " IntF: %s", dfuni_drv_filter_name(cfg.target_dac_id, cfg.internal_filter_idx)); break;
+                    case 4u:  snprintf(buf, len, " DPLL BW: %u", (unsigned)cfg.dpll_bandwidth); break;
+                    case 5u:  snprintf(buf, len, " SoundClr: %u", (unsigned)cfg.sound_color); break;
+                    case 6u:  snprintf(buf, len, "%cPhase Inv: %s", cfg.phase_invert ? '*' : ' ', cfg.phase_invert ? "ON" : "OFF"); break;
+                    case 7u:  snprintf(buf, len, "%cDe-Emph: %s", cfg.deemphasis_en ? '*' : ' ', cfg.deemphasis_en ? "ON" : "OFF"); break;
+                    case 8u:  snprintf(buf, len, "%cMCLK GP13: %s", cfg.mclk_out_enabled ? '*' : ' ', cfg.mclk_out_enabled ? "ON" : "OFF"); break;
+                    case 9u:  snprintf(buf, len, " PIO Slew: %s", cfg.slew_limit ? "LIM" : "OFF"); break;
+                    case 10u: snprintf(buf, len, " > I2C1 Scan (UART)"); break;
+                    default:  snprintf(buf, len, " > Probe [%s]", drv.chip_present ? "OK" : "ERR"); break;
+                }
             }
             break;
+        }
         case MENU_STATE_DSP:
             switch (idx) {
                 case 0u: snprintf(buf, len, " Volume ->"); break;
@@ -387,7 +511,10 @@ static void menu_item_label(menu_state_t s, uint8_t idx, char *buf, size_t len) 
                     break;
                 case 1u: snprintf(buf, len, "%cMute: %s", st.muted ? '*' : ' ', st.muted ? "ON" : "OFF"); break;
                 case 2u: snprintf(buf, len, "%cDim(-20dB): %s", g_vol_dim_active ? '*' : ' ', g_vol_dim_active ? "ON" : "OFF"); break;
-                case 3u: snprintf(buf, len, " Mode: %s", (cfg.hw_vol_sync && cfg.ctrl_bus != DFUNI_CTRL_HW) ? "DAC HW" : "DSP 64b"); break;
+                case 3u:
+                    if (!dfuni_hw_vol_allowed(d)) snprintf(buf, len, " Mode: DSP 64b (fix)");
+                    else snprintf(buf, len, " Mode: %s", (cfg.hw_vol_sync && cfg.ctrl_bus != DFUNI_CTRL_HW) ? "DAC HW" : "DSP 64b");
+                    break;
                 case 4u: snprintf(buf, len, " Src: %s", cfg.vol_pot_enabled ? "Pot+Enc" : "Encoder"); break;
                 case 5u: snprintf(buf, len, " Curve: %s", vol_curve_short(cfg.vol_curve)); break;
                 case 6u: snprintf(buf, len, " Pot Flt: %s", pot_flt_short(cfg.vol_pot_filter)); break;
@@ -478,9 +605,12 @@ static void print_uart_status(void) {
     printf("  Target    : %s (%s, THD+N -%u dB, max %lu kHz)\n",
            d->oled_name, g_dfuni_vendor_names[d->vendor],
            (unsigned)d->thdn_neg_db, (unsigned long)(d->max_fs_hz / 1000u));
-    printf("  Driver    : %s | bus=%s present=%s locked=%s id=0x%02X writes=%u/%u\n",
+    printf("  Driver    : %s | bus=%s active=%s%s present=%s locked=%s id=0x%02X writes=%u/%u\n",
            drv.driver_name ? drv.driver_name : "none",
-           drv.bus_ok ? "OK" : "ERR", drv.chip_present ? "Y" : "N",
+           drv.bus_ok ? "OK" : "ERR",
+           dfuni_ctrl_name(drv.active_ctrl_bus),
+           drv.fallback_used ? "(fb)" : "",
+           drv.chip_present ? "Y" : "N",
            drv.locked ? "Y" : "N", (unsigned)drv.chip_id_raw,
            (unsigned)drv.writes_ok, (unsigned)drv.writes_fail);
     printf("  Ctrl/Fmt  : %s (I2C L=0x%02X R=0x%02X) | %s | Mode: %s | IntF[%u/%u]: %s\n",
@@ -506,11 +636,35 @@ static void print_uart_status(void) {
            cfg.vol_pot_enabled ? "Pot+Enc" : "Encoder",
            vol_curve_short(cfg.vol_curve), pot_flt_short(cfg.vol_pot_filter),
            (unsigned)cfg.vol_ramp_ms, st.muted ? "ON" : "OFF");
-    printf("  Tuning    : DPLL=%u SC=%u C2=%d C3=%d Phase=%s DeEmp=%s Slew=%s\n",
-           (unsigned)cfg.dpll_bandwidth, (unsigned)cfg.sound_color,
-           (int)cfg.thd_comp_c2, (int)cfg.thd_comp_c3,
-           cfg.phase_invert ? "INV" : "NORM", cfg.deemphasis_en ? "ON" : "OFF",
-           cfg.slew_limit ? "LIM" : "OFF");
+    if (target_opts_kind(d) == 1u) {
+        printf("  Tuning    : OS=%s ATS=%s INZD=%s DFMS=%s PCMZ=%s DZ=%s OPE=%s Phase=%s DeEmp=%s Slew=%s\n",
+               ti_os_short(cfg.ti_os_rate), ti_ats_short(cfg.ti_ats_rate),
+               cfg.ti_inzd_mute ? "ON" : "OFF", cfg.ti_dfms_stereo ? "ON" : "OFF",
+               cfg.ti_pcmz_en ? "ON" : "OFF", ti_dz_short(cfg.ti_dz_mode),
+               cfg.dac_power_down ? "OFF" : "ON",
+               cfg.phase_invert ? "INV" : "NORM", cfg.deemphasis_en ? "ON" : "OFF",
+               cfg.slew_limit ? "LIM" : "OFF");
+    } else if (target_opts_kind(d) == 4u) {
+        printf("  Tuning    : AutoMute=%s PwrDn=%s Phase=%s DeEmp=%s Slew=%s\n",
+               cfg.ti_inzd_mute ? "ON" : "OFF",
+               cfg.dac_power_down ? "ON" : "OFF",
+               cfg.phase_invert ? "INV" : "NORM", cfg.deemphasis_en ? "ON" : "OFF",
+               cfg.slew_limit ? "LIM" : "OFF");
+    } else if (target_opts_kind(d) == 3u) {
+        printf("  Tuning    : MCLK=%s ZFlg=%s SACD=0x%02X PwrDn=%s Phase=%s DeEmp=%s Slew=%s\n",
+               ad1955_mclk_short(cfg.ad1955_mclk_mode),
+               cfg.ad1955_zflag_low ? "LO" : "HI",
+               (unsigned)cfg.ad1955_sacd_cfg,
+               cfg.dac_power_down ? "ON" : "OFF",
+               cfg.phase_invert ? "INV" : "NORM", cfg.deemphasis_en ? "ON" : "OFF",
+               cfg.slew_limit ? "LIM" : "OFF");
+    } else {
+        printf("  Tuning    : DPLL=%u SC=%u C2=%d C3=%d Phase=%s DeEmp=%s Slew=%s\n",
+               (unsigned)cfg.dpll_bandwidth, (unsigned)cfg.sound_color,
+               (int)cfg.thd_comp_c2, (int)cfg.thd_comp_c3,
+               cfg.phase_invert ? "INV" : "NORM", cfg.deemphasis_en ? "ON" : "OFF",
+               cfg.slew_limit ? "LIM" : "OFF");
+    }
     printf("  Clock/DMA : %lu Hz (Auto=%s Det=%lu) | %s | Lat=%.2fms | FIFO %lu/%u | UR=%lu OR=%lu | VCXO=%.1fppm | CPU=%u%% | REL=%s\n\n",
            (unsigned long)cfg.sample_rate_hz, cfg.auto_fs ? "ON" : "OFF",
            (unsigned long)st.detected_fs_hz,
@@ -621,7 +775,7 @@ static void render_home(void) {
         ssd1309_draw_str(g_oled, 0u, 42u, line, false);
 
         snprintf(line, sizeof(line), "%-4.4s %-3s %s%s",
-                 dfuni_ctrl_name(cfg.ctrl_bus),
+                 drv.fallback_used ? "I>SP" : dfuni_ctrl_name(cfg.ctrl_bus),
                  drv.bus_ok ? "OK" : "ERR",
                  cfg.hw_vol_sync ? "HWV" : "DSP",
                  event_log_has_alert() ? " !" : "");
@@ -710,10 +864,49 @@ static void render_menu(void) {
 
 static void render_pinout(void) {
     dfuni_runtime_config_t cfg;
+    dfuni_driver_status_t  drv;
     audio_engine_get_config(&cfg);
+    audio_engine_get_driver_status(&drv);
     const dfuni_dac_desc_t *d = dfuni_dac_find(cfg.target_dac_id);
     char hdr[20];
+    char line4[24];
     const char *rows[5] = { "", "", "", "", "" };
+
+    if (g_state == MENU_STATE_TARGET_PINOUT && g_pinout_page == 0u) {
+        const bool is_ad1955 = (strcmp(d->cli_name, "ad1955") == 0);
+        const bool is_pcm179x_dual = (d->vendor == DFUNI_VENDOR_TI_BB) &&
+                                     ((d->cap_flags & (DFUNI_CCAP_I2C | DFUNI_CCAP_SPI)) ==
+                                      (DFUNI_CCAP_I2C | DFUNI_CCAP_SPI));
+        if (is_ad1955) {
+            snprintf(hdr, sizeof(hdr), "TGT 1/5:%s", d->oled_name);
+            rows[0] = "GP6/14/15:DATA/BCK/WS";
+            rows[1] = "GP13: MCLK OUT";
+            rows[2] = "GP26:CCLK GP27:CDATA";
+            rows[3] = "GP22:CLATCH_L 7:R";
+            rows[4] = "AD1955 SPI1 16-bit";
+            render_header(hdr);
+            for (uint8_t r = 0u; r < 5u; ++r) {
+                ssd1309_draw_str(g_oled, 0u, (uint8_t)(OLED_ROW_START_Y + r * OLED_ROW_PITCH_Y), rows[r], false);
+            }
+            return;
+        }
+        if (is_pcm179x_dual) {
+            snprintf(hdr, sizeof(hdr), "TGT 1/5:%s", d->oled_name);
+            rows[0] = "GP6/14/15:DATA/BCK/WS";
+            rows[1] = "GP13: MCLK OUT";
+            snprintf(line4, sizeof(line4), "I2C1 GP10/11 (0x%02X)", (unsigned)cfg.i2c_addr_7bit);
+            rows[2] = line4;
+            rows[3] = "SPI GP26/27 CS22/7";
+            rows[4] = drv.fallback_used ? "Act: SPI-fb (I2C NACK)" :
+                      (drv.active_ctrl_bus == DFUNI_CTRL_SPI) ? "Act: SPI-like (Mode0)" :
+                                                                "Pref I2C -> SPI fb";
+            render_header(hdr);
+            for (uint8_t r = 0u; r < 5u; ++r) {
+                ssd1309_draw_str(g_oled, 0u, (uint8_t)(OLED_ROW_START_Y + r * OLED_ROW_PITCH_Y), rows[r], false);
+            }
+            return;
+        }
+    }
 
     if (g_pinout_page == 0u) {
         snprintf(hdr, sizeof(hdr), "PIN 1/5:AUDIO");
@@ -948,42 +1141,167 @@ static void activate_item(uint8_t idx) {
             break;
         }
 
-        case MENU_STATE_TARGET_OPTS:
-            switch (idx) {
-                case 0u:
-                    for (uint8_t step = 1u; step <= 3u; ++step) {
-                        const dfuni_ctrl_bus_t next = (dfuni_ctrl_bus_t)(((int)cfg.ctrl_bus + step) % 3);
-                        if (dfuni_ctrl_allowed(d, next)) { (void)audio_engine_set_ctrl_bus(next); break; }
+        case MENU_STATE_TARGET_OPTS: {
+            const uint8_t kind = target_opts_kind(d);
+            if (kind == 1u) {
+                switch (idx) {
+                    case 0u:
+                        for (uint8_t step = 1u; step <= 2u; ++step) {
+                            const dfuni_ctrl_bus_t next = (dfuni_ctrl_bus_t)(((int)cfg.ctrl_bus + step) % 2);
+                            if (dfuni_ctrl_allowed(d, next)) { (void)audio_engine_set_ctrl_bus(next); break; }
+                        }
+                        break;
+                    case 1u:
+                        for (uint8_t step = 1u; step <= 4u; ++step) {
+                            const dfuni_audio_fmt_t next = (dfuni_audio_fmt_t)(((int)cfg.audio_fmt + step) % 4);
+                            if (dfuni_audio_allowed(d, next)) { (void)audio_engine_set_audio_fmt(next); break; }
+                        }
+                        break;
+                    case 2u:
+                        for (uint8_t step = 1u; step <= 5u; ++step) {
+                            const dfuni_chip_mode_t next = (dfuni_chip_mode_t)(((int)cfg.chip_mode + step) % 5);
+                            if (dfuni_mode_allowed(d, next)) { (void)audio_engine_set_chip_mode(next); break; }
+                        }
+                        break;
+                    case 3u:
+                        if (d->int_filter_cnt > 0u) {
+                            (void)audio_engine_set_internal_filter((uint8_t)((cfg.internal_filter_idx + 1u) % d->int_filter_cnt));
+                        }
+                        break;
+                    case 4u:  audio_engine_set_ti_os_rate((uint8_t)((cfg.ti_os_rate + 1u) % 3u)); break;
+                    case 5u:  audio_engine_set_phase_invert(!cfg.phase_invert); break;
+                    case 6u:  audio_engine_set_deemphasis(!cfg.deemphasis_en); break;
+                    case 7u:  audio_engine_set_ti_ats_rate((uint8_t)((cfg.ti_ats_rate + 1u) % 4u)); break;
+                    case 8u:  audio_engine_set_ti_inzd_mute(!cfg.ti_inzd_mute); break;
+                    case 9u:  audio_engine_set_ti_dfms_stereo(!cfg.ti_dfms_stereo); break;
+                    case 10u: audio_engine_set_ti_pcmz_en(!cfg.ti_pcmz_en); break;
+                    case 11u: audio_engine_set_ti_dz_mode((uint8_t)((cfg.ti_dz_mode + 1u) % 3u)); break;
+                    case 12u: audio_engine_set_dac_power_down(!cfg.dac_power_down); break;
+                    case 13u: {
+                        const uint8_t next_addr = (uint8_t)(0x4Cu + ((cfg.i2c_addr_7bit - 0x4Cu + 1u) & 0x03u));
+                        audio_engine_set_i2c_addr(next_addr);
+                        break;
                     }
-                    break;
-                case 1u:
-                    for (uint8_t step = 1u; step <= 4u; ++step) {
-                        const dfuni_audio_fmt_t next = (dfuni_audio_fmt_t)(((int)cfg.audio_fmt + step) % 4);
-                        if (dfuni_audio_allowed(d, next)) { (void)audio_engine_set_audio_fmt(next); break; }
+                    case 14u: audio_engine_set_mclk_out(!cfg.mclk_out_enabled); break;
+                    case 15u: audio_engine_set_slew_limit(!cfg.slew_limit); break;
+                    case 16u: (void)audio_engine_soft_reset_dac(); break;
+                    case 17u: dfuni_ctrl_i2c_scan_uart(); break;
+                    case 18u: (void)audio_engine_probe_dac(); break;
+                    default: break;
+                }
+            } else if (kind == 3u) {
+                switch (idx) {
+                    case 1u:
+                        for (uint8_t step = 1u; step <= 4u; ++step) {
+                            const dfuni_audio_fmt_t next = (dfuni_audio_fmt_t)(((int)cfg.audio_fmt + step) % 4);
+                            if (dfuni_audio_allowed(d, next)) { (void)audio_engine_set_audio_fmt(next); break; }
+                        }
+                        break;
+                    case 2u:
+                        for (uint8_t step = 1u; step <= 5u; ++step) {
+                            const dfuni_chip_mode_t next = (dfuni_chip_mode_t)(((int)cfg.chip_mode + step) % 5);
+                            if (dfuni_mode_allowed(d, next)) { (void)audio_engine_set_chip_mode(next); break; }
+                        }
+                        break;
+                    case 3u:  audio_engine_set_ad1955_mclk_mode((uint8_t)((cfg.ad1955_mclk_mode + 1u) % 3u)); break;
+                    case 4u:  audio_engine_set_deemphasis(!cfg.deemphasis_en); break;
+                    case 5u:  audio_engine_set_ad1955_zflag_low(!cfg.ad1955_zflag_low); break;
+                    case 6u:  audio_engine_set_ad1955_sacd_cfg((uint8_t)(cfg.ad1955_sacd_cfg ^ 0x20u)); break;
+                    case 7u:  audio_engine_set_ad1955_sacd_cfg((uint8_t)(cfg.ad1955_sacd_cfg ^ 0x10u)); break;
+                    case 8u: {
+                        const uint8_t np = (uint8_t)((((cfg.ad1955_sacd_cfg >> 2) + 1u) & 0x03u) << 2);
+                        audio_engine_set_ad1955_sacd_cfg((uint8_t)((cfg.ad1955_sacd_cfg & ~0x0Cu) | np));
+                        break;
                     }
-                    break;
-                case 2u:
-                    for (uint8_t step = 1u; step <= 5u; ++step) {
-                        const dfuni_chip_mode_t next = (dfuni_chip_mode_t)(((int)cfg.chip_mode + step) % 5);
-                        if (dfuni_mode_allowed(d, next)) { (void)audio_engine_set_chip_mode(next); break; }
+                    case 9u:  audio_engine_set_ad1955_sacd_cfg((uint8_t)(cfg.ad1955_sacd_cfg ^ 0x02u)); break;
+                    case 10u: audio_engine_set_ad1955_sacd_cfg((uint8_t)(cfg.ad1955_sacd_cfg ^ 0x01u)); break;
+                    case 11u: audio_engine_set_ad1955_sacd_cfg((uint8_t)(cfg.ad1955_sacd_cfg ^ 0x40u)); break;
+                    case 12u: audio_engine_set_dac_power_down(!cfg.dac_power_down); break;
+                    case 13u: audio_engine_set_phase_invert(!cfg.phase_invert); break;
+                    case 14u: audio_engine_set_mclk_out(!cfg.mclk_out_enabled); break;
+                    case 15u: audio_engine_set_slew_limit(!cfg.slew_limit); break;
+                    case 16u: (void)audio_engine_soft_reset_dac(); break;
+                    default: break;
+                }
+            } else if (kind == 4u) {
+                switch (idx) {
+                    case 0u:
+                        for (uint8_t step = 1u; step <= 2u; ++step) {
+                            const dfuni_ctrl_bus_t next = (dfuni_ctrl_bus_t)(((int)cfg.ctrl_bus + step) % 2);
+                            if (dfuni_ctrl_allowed(d, next)) { (void)audio_engine_set_ctrl_bus(next); break; }
+                        }
+                        break;
+                    case 1u:
+                        for (uint8_t step = 1u; step <= 4u; ++step) {
+                            const dfuni_audio_fmt_t next = (dfuni_audio_fmt_t)(((int)cfg.audio_fmt + step) % 4);
+                            if (dfuni_audio_allowed(d, next)) { (void)audio_engine_set_audio_fmt(next); break; }
+                        }
+                        break;
+                    case 2u:
+                        for (uint8_t step = 1u; step <= 5u; ++step) {
+                            const dfuni_chip_mode_t next = (dfuni_chip_mode_t)(((int)cfg.chip_mode + step) % 5);
+                            if (dfuni_mode_allowed(d, next)) { (void)audio_engine_set_chip_mode(next); break; }
+                        }
+                        break;
+                    case 3u:
+                        if (d->int_filter_cnt > 0u) {
+                            (void)audio_engine_set_internal_filter((uint8_t)((cfg.internal_filter_idx + 1u) % d->int_filter_cnt));
+                        }
+                        break;
+                    case 4u:  audio_engine_set_deemphasis(!cfg.deemphasis_en); break;
+                    case 5u:  audio_engine_set_ti_inzd_mute(!cfg.ti_inzd_mute); break;
+                    case 6u:  audio_engine_set_dac_power_down(!cfg.dac_power_down); break;
+                    case 7u:  audio_engine_set_phase_invert(!cfg.phase_invert); break;
+                    case 8u: {
+                        const uint8_t next_addr = (uint8_t)(0x4Cu + ((cfg.i2c_addr_7bit - 0x4Cu + 1u) & 0x03u));
+                        audio_engine_set_i2c_addr(next_addr);
+                        break;
                     }
-                    break;
-                case 3u:
-                    if (d->int_filter_cnt > 0u) {
-                        (void)audio_engine_set_internal_filter((uint8_t)((cfg.internal_filter_idx + 1u) % d->int_filter_cnt));
-                    }
-                    break;
-                case 4u: audio_engine_set_dpll_bw((uint8_t)((cfg.dpll_bandwidth + 1u) % 16u)); break;
-                case 5u: audio_engine_set_sound_color((uint8_t)((cfg.sound_color + 1u) % 4u)); break;
-                case 6u: audio_engine_set_phase_invert(!cfg.phase_invert); break;
-                case 7u: audio_engine_set_deemphasis(!cfg.deemphasis_en); break;
-                case 8u: audio_engine_set_mclk_out(!cfg.mclk_out_enabled); break;
-                case 9u: audio_engine_set_slew_limit(!cfg.slew_limit); break;
-                case 10u: dfuni_ctrl_i2c_scan_uart(); break;
-                case 11u: (void)audio_engine_probe_dac(); break;
-                default: break;
+                    case 9u:  audio_engine_set_mclk_out(!cfg.mclk_out_enabled); break;
+                    case 10u: audio_engine_set_slew_limit(!cfg.slew_limit); break;
+                    case 11u: (void)audio_engine_soft_reset_dac(); break;
+                    case 12u: dfuni_ctrl_i2c_scan_uart(); break;
+                    case 13u: (void)audio_engine_probe_dac(); break;
+                    default: break;
+                }
+            } else {
+                switch (idx) {
+                    case 0u:
+                        for (uint8_t step = 1u; step <= 2u; ++step) {
+                            const dfuni_ctrl_bus_t next = (dfuni_ctrl_bus_t)(((int)cfg.ctrl_bus + step) % 2);
+                            if (dfuni_ctrl_allowed(d, next)) { (void)audio_engine_set_ctrl_bus(next); break; }
+                        }
+                        break;
+                    case 1u:
+                        for (uint8_t step = 1u; step <= 4u; ++step) {
+                            const dfuni_audio_fmt_t next = (dfuni_audio_fmt_t)(((int)cfg.audio_fmt + step) % 4);
+                            if (dfuni_audio_allowed(d, next)) { (void)audio_engine_set_audio_fmt(next); break; }
+                        }
+                        break;
+                    case 2u:
+                        for (uint8_t step = 1u; step <= 5u; ++step) {
+                            const dfuni_chip_mode_t next = (dfuni_chip_mode_t)(((int)cfg.chip_mode + step) % 5);
+                            if (dfuni_mode_allowed(d, next)) { (void)audio_engine_set_chip_mode(next); break; }
+                        }
+                        break;
+                    case 3u:
+                        if (d->int_filter_cnt > 0u) {
+                            (void)audio_engine_set_internal_filter((uint8_t)((cfg.internal_filter_idx + 1u) % d->int_filter_cnt));
+                        }
+                        break;
+                    case 4u: audio_engine_set_dpll_bw((uint8_t)((cfg.dpll_bandwidth + 1u) % 16u)); break;
+                    case 5u: audio_engine_set_sound_color((uint8_t)((cfg.sound_color + 1u) % 4u)); break;
+                    case 6u: audio_engine_set_phase_invert(!cfg.phase_invert); break;
+                    case 7u: audio_engine_set_deemphasis(!cfg.deemphasis_en); break;
+                    case 8u: audio_engine_set_mclk_out(!cfg.mclk_out_enabled); break;
+                    case 9u: audio_engine_set_slew_limit(!cfg.slew_limit); break;
+                    case 10u: dfuni_ctrl_i2c_scan_uart(); break;
+                    case 11u: (void)audio_engine_probe_dac(); break;
+                    default: break;
+                }
             }
             break;
+        }
 
         case MENU_STATE_DSP:
             if (idx == 0u) enter_menu(MENU_STATE_VOLUME);
@@ -1189,11 +1507,10 @@ static void handle_uart_cmd(const uart_cmd_t *cmd) {
             for (uint32_t i = 0u; i < DFUNI_DAC_COUNT; ++i) {
                 const dfuni_dac_desc_t *d = &g_dfuni_dacs[i];
                 if (cmd->arg.u8_val != 0xFFu && d->vendor != cmd->arg.u8_val) continue;
-                printf("  %-10s %-14s -%udB %s%s%s\n", d->cli_name, g_dfuni_vendor_names[d->vendor],
+                printf("  %-10s %-14s -%udB %s%s\n", d->cli_name, g_dfuni_vendor_names[d->vendor],
                        (unsigned)d->thdn_neg_db,
                        (d->cap_flags & DFUNI_CCAP_I2C) ? "I2C " : "",
-                       (d->cap_flags & DFUNI_CCAP_SPI) ? "SPI " : "",
-                       (d->cap_flags & DFUNI_CCAP_HW)  ? "HW"   : "");
+                       (d->cap_flags & DFUNI_CCAP_SPI) ? "SPI"  : "");
             }
             break;
         case UART_CMD_TARGET_SET_CHIP: (void)audio_engine_set_target_dac(cmd->arg.target_id); print_uart_status(); break;
@@ -1206,6 +1523,26 @@ static void handle_uart_cmd(const uart_cmd_t *cmd) {
         case UART_CMD_SET_THD:         audio_engine_set_thd_comp(cmd->arg.thd.c2, cmd->arg.thd.c3); print_uart_status(); break;
         case UART_CMD_SET_PHASE:       audio_engine_set_phase_invert(cmd->arg.flag); print_uart_status(); break;
         case UART_CMD_SET_DEEMP:       audio_engine_set_deemphasis(cmd->arg.flag); print_uart_status(); break;
+        case UART_CMD_SET_DAC_PWRDN:   audio_engine_set_dac_power_down(cmd->arg.flag); print_uart_status(); break;
+        case UART_CMD_SET_I2C_ADDR:    audio_engine_set_i2c_addr(cmd->arg.u8_val); print_uart_status(); break;
+        case UART_CMD_SET_TI_OS:       audio_engine_set_ti_os_rate(cmd->arg.u8_val); print_uart_status(); break;
+        case UART_CMD_SET_TI_ATS:      audio_engine_set_ti_ats_rate(cmd->arg.u8_val); print_uart_status(); break;
+        case UART_CMD_SET_TI_INZD:     audio_engine_set_ti_inzd_mute(cmd->arg.flag); print_uart_status(); break;
+        case UART_CMD_SET_TI_DFMS:     audio_engine_set_ti_dfms_stereo(cmd->arg.flag); print_uart_status(); break;
+        case UART_CMD_SET_TI_PCMZ:     audio_engine_set_ti_pcmz_en(cmd->arg.flag); print_uart_status(); break;
+        case UART_CMD_SET_TI_DZ:       audio_engine_set_ti_dz_mode(cmd->arg.u8_val); print_uart_status(); break;
+        case UART_CMD_SET_AD_MCLK:     audio_engine_set_ad1955_mclk_mode(cmd->arg.u8_val); print_uart_status(); break;
+        case UART_CMD_SET_AD_ZFLAG:    audio_engine_set_ad1955_zflag_low(cmd->arg.flag); print_uart_status(); break;
+        case UART_CMD_SET_AD_SACD: {
+            dfuni_runtime_config_t cur;
+            audio_engine_get_config(&cur);
+            const uint8_t next = (uint8_t)((cur.ad1955_sacd_cfg & ~cmd->arg.sacd.mask) |
+                                           (cmd->arg.sacd.val & cmd->arg.sacd.mask));
+            audio_engine_set_ad1955_sacd_cfg(next);
+            print_uart_status();
+            break;
+        }
+        case UART_CMD_SOFT_RESET_DAC:  (void)audio_engine_soft_reset_dac(); print_uart_status(); break;
         case UART_CMD_PROBE_DAC:       (void)audio_engine_probe_dac(); print_uart_status(); break;
         case UART_CMD_APPLY_DAC:       (void)audio_engine_reapply_dac(); print_uart_status(); break;
         case UART_CMD_I2C_SCAN:        dfuni_ctrl_i2c_scan_uart(); break;

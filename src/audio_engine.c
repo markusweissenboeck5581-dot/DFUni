@@ -131,7 +131,16 @@ static inline bool __not_in_flash_func(is_iso_headroom_active)(const dfuni_runti
 }
 
 static inline bool use_chip_hw_volume(const dfuni_runtime_config_t *cfg) {
-    return cfg->hw_vol_sync && (cfg->ctrl_bus != DFUNI_CTRL_HW);
+    return cfg->hw_vol_sync &&
+           (cfg->ctrl_bus != DFUNI_CTRL_HW) &&
+           dfuni_hw_vol_allowed(dfuni_dac_find(cfg->target_dac_id));
+}
+
+static inline bool __not_in_flash_func(uses_hw_phase_invert)(const dfuni_runtime_config_t *cfg) {
+    const dfuni_dac_desc_t *d = dfuni_dac_find(cfg->target_dac_id);
+    return (d->vendor == DFUNI_VENDOR_TI_BB) &&
+           (strncmp(d->cli_name, "pcm5", 4) != 0) &&
+           (cfg->ctrl_bus != DFUNI_CTRL_HW);
 }
 
 static void relay_drop(void) {
@@ -242,6 +251,14 @@ static uint32_t input_frames_for_osr(uint8_t osr) {
     return (osr == DSPMAX_OSR_1X) ? 8u : 4u;
 }
 
+static dfuni_runtime_config_t effective_drv_cfg(void) {
+    dfuni_runtime_config_t eff = g_cfg;
+    if (g_drv_status.fallback_used && eff.ctrl_bus == DFUNI_CTRL_I2C) {
+        eff.ctrl_bus = g_drv_status.active_ctrl_bus;
+    }
+    return eff;
+}
+
 static void apply_driver_and_log(bool full_init) {
     bool ok;
     if (full_init) {
@@ -249,7 +266,9 @@ static void apply_driver_and_log(bool full_init) {
     } else {
         ok = dfuni_drv_probe(dfuni_ctrl_bus_ops(), &g_cfg, &g_drv_status);
     }
-    if (!ok && g_cfg.ctrl_bus != DFUNI_CTRL_HW) {
+    if (ok && g_drv_status.fallback_used) {
+        event_log_push(EVT_INFO, EVT_POST_DAC_OK, 0xFB01u);
+    } else if (!ok && g_cfg.ctrl_bus != DFUNI_CTRL_HW) {
         event_log_push(EVT_WARN, EVT_POST_DAC_ERR, (uint16_t)g_drv_status.writes_fail);
     }
 }
@@ -419,7 +438,7 @@ static void __not_in_flash_func(audio_tx_block_fill_inner)(uint32_t *block, uint
 #endif
     dfuni_pack_osr_block(block_cfg.audio_fmt,
                          block_cfg.output_bits,
-                         block_cfg.phase_invert,
+                         block_cfg.phase_invert && !uses_hw_phase_invert(&block_cfg),
                          osr_n,
                          g_out_left_blk,
                          g_out_right_blk,
@@ -795,7 +814,7 @@ bool audio_engine_set_output_bits(uint8_t bits) {
     if (!is_valid_output_bits(bits)) {
         return false;
     }
-    reconfig_with_mute(mutate_bits, &bits, false, false);
+    reconfig_with_mute(mutate_bits, &bits, false, true);
     return true;
 }
 
@@ -933,8 +952,9 @@ void audio_engine_set_mute(bool muted) {
     if (muted) {
         relay_drop();
     }
-    if (use_chip_hw_volume(&g_cfg)) {
-        (void)dfuni_drv_set_mute(dfuni_ctrl_bus_ops(), &g_cfg, muted, &g_drv_status);
+    if (g_cfg.ctrl_bus != DFUNI_CTRL_HW) {
+        const dfuni_runtime_config_t eff = effective_drv_cfg();
+        (void)dfuni_drv_set_mute(dfuni_ctrl_bus_ops(), &eff, muted, &g_drv_status);
     }
 }
 
@@ -991,7 +1011,8 @@ bool audio_engine_set_internal_filter(uint8_t filter_idx) {
         return false;
     }
     g_cfg.internal_filter_idx = filter_idx;
-    return dfuni_drv_set_filter(dfuni_ctrl_bus_ops(), &g_cfg, filter_idx, &g_drv_status);
+    const dfuni_runtime_config_t eff = effective_drv_cfg();
+    return dfuni_drv_set_filter(dfuni_ctrl_bus_ops(), &eff, filter_idx, &g_drv_status);
 }
 
 void audio_engine_set_dpll_bw(uint8_t bw) {
@@ -1014,6 +1035,9 @@ void audio_engine_set_phase_invert(bool invert) {
     const uint32_t save = save_and_disable_interrupts();
     g_cfg.phase_invert = invert;
     restore_interrupts(save);
+    if (uses_hw_phase_invert(&g_cfg)) {
+        apply_driver_and_log(true);
+    }
 }
 
 void audio_engine_set_deemphasis(bool enable) {
@@ -1022,12 +1046,84 @@ void audio_engine_set_deemphasis(bool enable) {
 }
 
 void audio_engine_set_hw_vol_sync(bool sync) {
+    if (!dfuni_hw_vol_allowed(dfuni_dac_find(g_cfg.target_dac_id))) {
+        sync = false;
+    }
     const uint32_t save = save_and_disable_interrupts();
     g_cfg.hw_vol_sync = sync;
     restore_interrupts(save);
     if (use_chip_hw_volume(&g_cfg)) {
-        (void)dfuni_drv_set_volume(dfuni_ctrl_bus_ops(), &g_cfg, g_cfg.volume_step, &g_drv_status);
+        const dfuni_runtime_config_t eff = effective_drv_cfg();
+        (void)dfuni_drv_set_volume(dfuni_ctrl_bus_ops(), &eff, g_cfg.volume_step, &g_drv_status);
     }
+}
+
+void audio_engine_set_dac_power_down(bool pdn) {
+    g_cfg.dac_power_down = pdn;
+    apply_driver_and_log(true);
+}
+
+void audio_engine_set_i2c_addr(uint8_t addr_7bit) {
+    if (addr_7bit < 0x08u || addr_7bit > 0x77u) {
+        return;
+    }
+    g_cfg.i2c_addr_7bit = addr_7bit;
+    apply_driver_and_log(true);
+}
+
+void audio_engine_set_ti_os_rate(uint8_t os_rate) {
+    g_cfg.ti_os_rate = (os_rate > 2u) ? 0u : os_rate;
+    apply_driver_and_log(true);
+}
+
+void audio_engine_set_ti_ats_rate(uint8_t ats_rate) {
+    g_cfg.ti_ats_rate = (ats_rate > 3u) ? 0u : ats_rate;
+    apply_driver_and_log(true);
+}
+
+void audio_engine_set_ti_inzd_mute(bool en) {
+    g_cfg.ti_inzd_mute = en;
+    apply_driver_and_log(true);
+}
+
+void audio_engine_set_ti_dfms_stereo(bool en) {
+    g_cfg.ti_dfms_stereo = en;
+    apply_driver_and_log(true);
+}
+
+void audio_engine_set_ti_pcmz_en(bool en) {
+    g_cfg.ti_pcmz_en = en;
+    apply_driver_and_log(true);
+}
+
+void audio_engine_set_ti_dz_mode(uint8_t dz_mode) {
+    g_cfg.ti_dz_mode = (dz_mode > 2u) ? 0u : dz_mode;
+    apply_driver_and_log(true);
+}
+
+void audio_engine_set_ad1955_mclk_mode(uint8_t mode) {
+    g_cfg.ad1955_mclk_mode = (mode > 2u) ? 0u : mode;
+    apply_driver_and_log(true);
+}
+
+void audio_engine_set_ad1955_zflag_low(bool active_low) {
+    g_cfg.ad1955_zflag_low = active_low;
+    apply_driver_and_log(true);
+}
+
+void audio_engine_set_ad1955_sacd_cfg(uint8_t sacd_cfg) {
+    g_cfg.ad1955_sacd_cfg = (uint8_t)(sacd_cfg & 0x7Fu);
+    apply_driver_and_log(true);
+}
+
+bool audio_engine_soft_reset_dac(void) {
+    const bool ok = dfuni_drv_soft_reset(dfuni_ctrl_bus_ops(), &g_cfg, &g_drv_status);
+    if (ok && g_drv_status.fallback_used) {
+        event_log_push(EVT_INFO, EVT_POST_DAC_OK, 0xFB01u);
+    } else if (!ok && g_cfg.ctrl_bus != DFUNI_CTRL_HW) {
+        event_log_push(EVT_WARN, EVT_POST_DAC_ERR, (uint16_t)g_drv_status.writes_fail);
+    }
+    return ok;
 }
 
 bool audio_engine_probe_dac(void) {
@@ -1222,7 +1318,8 @@ void audio_engine_set_volume_step(uint8_t step) {
     }
     restore_interrupts(save);
     if (use_chip_hw_volume(&g_cfg)) {
-        (void)dfuni_drv_set_volume(dfuni_ctrl_bus_ops(), &g_cfg, step, &g_drv_status);
+        const dfuni_runtime_config_t eff = effective_drv_cfg();
+        (void)dfuni_drv_set_volume(dfuni_ctrl_bus_ops(), &eff, step, &g_drv_status);
     }
 }
 

@@ -19,13 +19,15 @@
 #include "dfuni_dac_catalog.h"
 
 typedef struct {
-    bool        bus_ok;
-    bool        chip_present;
-    bool        locked;
-    uint8_t     chip_id_raw;
-    uint16_t    writes_ok;
-    uint16_t    writes_fail;
-    const char *driver_name;
+    bool             bus_ok;
+    bool             chip_present;
+    bool             locked;
+    uint8_t          chip_id_raw;
+    uint16_t         writes_ok;
+    uint16_t         writes_fail;
+    const char      *driver_name;
+    dfuni_ctrl_bus_t active_ctrl_bus;
+    bool             fallback_used;
 } dfuni_driver_status_t;
 
 /* Pure integer, monotonic volume conversion helpers */
@@ -60,6 +62,10 @@ bool dfuni_drv_set_filter(const dfuni_bus_ops_t *bus,
 bool dfuni_drv_probe(const dfuni_bus_ops_t *bus,
                      const dfuni_runtime_config_t *cfg,
                      dfuni_driver_status_t *out_status);
+
+bool dfuni_drv_soft_reset(const dfuni_bus_ops_t *bus,
+                          const dfuni_runtime_config_t *cfg,
+                          dfuni_driver_status_t *out_status);
 
 const char *dfuni_drv_filter_name(uint16_t dac_id, uint8_t filter_idx);
 

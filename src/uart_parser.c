@@ -21,9 +21,13 @@ void uart_parser_print_help(void) {
     printf("\n=== DFUni CLI (115200 8N1) ===\n");
     printf("  General : help | menu | back | exit | 0..9 | status | perf [reset] | pinout\n");
     printf("  System  : log [clear] | save | factory | diag <on|off>\n");
-    printf("  Target  : list [vendor] | target <chip> | ctrl <i2c|spi|hw> | audio <i2s|lj|rj|dsd>\n");
+    printf("  Target  : list [vendor] | target <chip> | ctrl <i2c|spi> | audio <i2s|lj|rj|dsd>\n");
     printf("            mode <stereo|mono|dfb|nos|flt> | intflt <idx> | dpll <0..15> | sc <0..3>\n");
     printf("            thd <c2> <c3> | phase <norm|inv> | deemp <on|off> | probe | apply | scan\n");
+    printf("  PCM179x : osrate <64|128|32> | ats <1|2|4|8> | inzd <on|off> | dfms <on|off>\n");
+    printf("            pcmz <on|off> | dz <off|even|96h> | pwrdn <on|off> | i2caddr <hex> | softreset\n");
+    printf("  AD1955  : mclkmode <256|512|768> | zflag <hi|lo> | pwrdn <on|off> | softreset\n");
+    printf("            sacd <rate 64|128 | mode norm|phase | ph 0..3 | inv on|off | clk rise|fall | role slave|mst>\n");
     printf("  Source  : input <i2s|spdif|siggen> | fs <44100..192000 | auto on|off>\n");
     printf("  DSP     : filter <sharp|slow|apodizing|min_sharp|min_slow|low_disp|super_slow>\n");
     printf("            osr <1|2|4|8> | bits <16|18|20|24> | dither <on|off> | shaper <0|1|2>\n");
@@ -106,7 +110,6 @@ static bool parse_line(char *raw, uart_cmd_t *cmd) {
             else if (strstr(t2, "analog") || strcmp(t2, "ad") == 0) cmd->arg.u8_val = DFUNI_VENDOR_ANALOG_DEV;
             else if (strstr(t2, "wolfson"))  cmd->arg.u8_val = DFUNI_VENDOR_WOLFSON;
             else if (strstr(t2, "rohm"))     cmd->arg.u8_val = DFUNI_VENDOR_ROHM;
-            else if (strstr(t2, "npc"))      cmd->arg.u8_val = DFUNI_VENDOR_NPC;
         }
         return true;
     }
@@ -131,7 +134,6 @@ static bool parse_line(char *raw, uart_cmd_t *cmd) {
         cmd->id = UART_CMD_SET_CTRL_BUS;
         if (strcmp(t2, "i2c") == 0 || strcmp(t2, "i2c1") == 0) cmd->arg.ctrl_bus = DFUNI_CTRL_I2C;
         else if (strcmp(t2, "spi") == 0 || strcmp(t2, "spi1") == 0) cmd->arg.ctrl_bus = DFUNI_CTRL_SPI;
-        else if (strcmp(t2, "hw") == 0) cmd->arg.ctrl_bus = DFUNI_CTRL_HW;
         else cmd->id = UART_CMD_UNKNOWN;
         return true;
     }
@@ -203,6 +205,138 @@ static bool parse_line(char *raw, uart_cmd_t *cmd) {
             return true;
         }
         cmd->id = UART_CMD_UNKNOWN;
+        return true;
+    }
+
+    if (strcmp(t1, "softreset") == 0) {
+        cmd->id = UART_CMD_SOFT_RESET_DAC;
+        return true;
+    }
+
+    if (strcmp(t1, "pwrdn") == 0 && t2) {
+        if (parse_on_off(t2, &cmd->arg.flag)) {
+            cmd->id = UART_CMD_SET_DAC_PWRDN;
+            return true;
+        }
+        cmd->id = UART_CMD_UNKNOWN;
+        return true;
+    }
+
+    if (strcmp(t1, "i2caddr") == 0 && t2) {
+        long addr = strtol(t2, NULL, 16);
+        if (addr >= 0x08L && addr <= 0x77L) {
+            cmd->id = UART_CMD_SET_I2C_ADDR;
+            cmd->arg.u8_val = (uint8_t)addr;
+            return true;
+        }
+        cmd->id = UART_CMD_UNKNOWN;
+        return true;
+    }
+
+    if (strcmp(t1, "osrate") == 0 && t2) {
+        cmd->id = UART_CMD_SET_TI_OS;
+        if (strcmp(t2, "64") == 0) cmd->arg.u8_val = 0u;
+        else if (strcmp(t2, "128") == 0) cmd->arg.u8_val = 1u;
+        else if (strcmp(t2, "32") == 0) cmd->arg.u8_val = 2u;
+        else cmd->id = UART_CMD_UNKNOWN;
+        return true;
+    }
+
+    if (strcmp(t1, "ats") == 0 && t2) {
+        cmd->id = UART_CMD_SET_TI_ATS;
+        if (strcmp(t2, "1") == 0) cmd->arg.u8_val = 0u;
+        else if (strcmp(t2, "2") == 0) cmd->arg.u8_val = 1u;
+        else if (strcmp(t2, "4") == 0) cmd->arg.u8_val = 2u;
+        else if (strcmp(t2, "8") == 0) cmd->arg.u8_val = 3u;
+        else cmd->id = UART_CMD_UNKNOWN;
+        return true;
+    }
+
+    if (strcmp(t1, "inzd") == 0 && t2) {
+        if (parse_on_off(t2, &cmd->arg.flag)) { cmd->id = UART_CMD_SET_TI_INZD; return true; }
+        cmd->id = UART_CMD_UNKNOWN;
+        return true;
+    }
+
+    if (strcmp(t1, "dfms") == 0 && t2) {
+        if (parse_on_off(t2, &cmd->arg.flag)) { cmd->id = UART_CMD_SET_TI_DFMS; return true; }
+        cmd->id = UART_CMD_UNKNOWN;
+        return true;
+    }
+
+    if (strcmp(t1, "pcmz") == 0 && t2) {
+        if (parse_on_off(t2, &cmd->arg.flag)) { cmd->id = UART_CMD_SET_TI_PCMZ; return true; }
+        cmd->id = UART_CMD_UNKNOWN;
+        return true;
+    }
+
+    if (strcmp(t1, "dz") == 0 && t2) {
+        cmd->id = UART_CMD_SET_TI_DZ;
+        if (strcmp(t2, "off") == 0 || strcmp(t2, "0") == 0) cmd->arg.u8_val = 0u;
+        else if (strcmp(t2, "even") == 0 || strcmp(t2, "1") == 0) cmd->arg.u8_val = 1u;
+        else if (strcmp(t2, "96h") == 0 || strcmp(t2, "2") == 0) cmd->arg.u8_val = 2u;
+        else cmd->id = UART_CMD_UNKNOWN;
+        return true;
+    }
+
+    if (strcmp(t1, "mclkmode") == 0 && t2) {
+        cmd->id = UART_CMD_SET_AD_MCLK;
+        if (strcmp(t2, "256") == 0) cmd->arg.u8_val = 0u;
+        else if (strcmp(t2, "512") == 0) cmd->arg.u8_val = 1u;
+        else if (strcmp(t2, "768") == 0) cmd->arg.u8_val = 2u;
+        else cmd->id = UART_CMD_UNKNOWN;
+        return true;
+    }
+
+    if (strcmp(t1, "zflag") == 0 && t2) {
+        cmd->id = UART_CMD_SET_AD_ZFLAG;
+        if (strcmp(t2, "hi") == 0 || strcmp(t2, "high") == 0) cmd->arg.flag = false;
+        else if (strcmp(t2, "lo") == 0 || strcmp(t2, "low") == 0) cmd->arg.flag = true;
+        else cmd->id = UART_CMD_UNKNOWN;
+        return true;
+    }
+
+    if (strcmp(t1, "sacd") == 0 && t2 && t3) {
+        cmd->id = UART_CMD_SET_AD_SACD;
+        if (strcmp(t2, "rate") == 0) {
+            cmd->arg.sacd.mask = 0x20u; /* Reg1 bit 7 */
+            if (strcmp(t3, "64") == 0) cmd->arg.sacd.val = 0x00u;
+            else if (strcmp(t3, "128") == 0) cmd->arg.sacd.val = 0x20u;
+            else cmd->id = UART_CMD_UNKNOWN;
+        } else if (strcmp(t2, "mode") == 0) {
+            cmd->arg.sacd.mask = 0x10u; /* Reg1 bit 6 */
+            if (strcmp(t3, "norm") == 0) cmd->arg.sacd.val = 0x00u;
+            else if (strcmp(t3, "phase") == 0) cmd->arg.sacd.val = 0x10u;
+            else cmd->id = UART_CMD_UNKNOWN;
+        } else if (strcmp(t2, "ph") == 0) {
+            long p = strtol(t3, NULL, 10);
+            if (p >= 0 && p <= 3) {
+                cmd->arg.sacd.mask = 0x0Cu; /* Reg1 bits[5:4] */
+                cmd->arg.sacd.val  = (uint8_t)((uint32_t)p << 2);
+            } else {
+                cmd->id = UART_CMD_UNKNOWN;
+            }
+        } else if (strcmp(t2, "inv") == 0) {
+            bool on = false;
+            if (parse_on_off(t3, &on)) {
+                cmd->arg.sacd.mask = 0x02u; /* Reg1 bit 3 */
+                cmd->arg.sacd.val  = on ? 0x02u : 0x00u;
+            } else {
+                cmd->id = UART_CMD_UNKNOWN;
+            }
+        } else if (strcmp(t2, "clk") == 0) {
+            cmd->arg.sacd.mask = 0x01u; /* Reg1 bit 2 */
+            if (strcmp(t3, "rise") == 0) cmd->arg.sacd.val = 0x00u;
+            else if (strcmp(t3, "fall") == 0) cmd->arg.sacd.val = 0x01u;
+            else cmd->id = UART_CMD_UNKNOWN;
+        } else if (strcmp(t2, "role") == 0) {
+            cmd->arg.sacd.mask = 0x40u; /* Reg0 bits[13:12] slave/master */
+            if (strcmp(t3, "slave") == 0) cmd->arg.sacd.val = 0x00u;
+            else if (strcmp(t3, "mst") == 0 || strcmp(t3, "master") == 0) cmd->arg.sacd.val = 0x40u;
+            else cmd->id = UART_CMD_UNKNOWN;
+        } else {
+            cmd->id = UART_CMD_UNKNOWN;
+        }
         return true;
     }
 

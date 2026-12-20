@@ -259,6 +259,18 @@ typedef struct {
     bool                 vol_pot_enabled;
     uint8_t              vol_ramp_ms;         /* 12, 25, or 50 ms */
     bool                 hw_vol_sync;         /* true = DAC I2C/SPI volume, false = DSP Q0.31 */
+
+    /* Extended non-volume DAC register controls (TI PCM179x & AD1955) */
+    bool                 dac_power_down;      /* PCM179x Reg19 OPE / AD1955 Reg0 Bit15 */
+    uint8_t              ti_os_rate;          /* PCM179x Reg20 OS[1:0]: 0=64x, 1=128x, 2=32x */
+    uint8_t              ti_ats_rate;         /* PCM179x Reg19 ATS[1:0]: 0=1x, 1=1/2, 2=1/4, 3=1/8 */
+    bool                 ti_inzd_mute;        /* PCM179x Reg19 INZD: Infinite Zero Detect Mute */
+    bool                 ti_dfms_stereo;      /* PCM179x Reg19 DFMS: External DF Stereo Mode */
+    bool                 ti_pcmz_en;          /* PCM179x Reg21 PCMZ: PCM Zero Flag Output Enable */
+    uint8_t              ti_dz_mode;          /* PCM179x Reg21 DZ[1:0]: 0=OFF, 1=Even, 2=96h */
+    uint8_t              ad1955_mclk_mode;    /* AD1955 Reg1[10:9]: 0=256fs, 1=512fs, 2=768fs */
+    bool                 ad1955_zflag_low;    /* AD1955 Reg1[8]: 0=Active High, 1=Active Low */
+    uint8_t              ad1955_sacd_cfg;     /* AD1955 Reg1[7:2] packed + bit6=SACD Master */
 } dfuni_runtime_config_t;
 
 #define DFUNI_RUNTIME_CONFIG_DEFAULT {              \
@@ -295,7 +307,17 @@ typedef struct {
     .vol_pot_filter      = DSPMAX_POT_FLT_STEEP,    \
     .vol_pot_enabled     = true,                    \
     .vol_ramp_ms         = DSPMAX_VOL_RAMP_DEFAULT_MS, \
-    .hw_vol_sync         = true                     \
+    .hw_vol_sync         = true,                    \
+    .dac_power_down      = false,                   \
+    .ti_os_rate          = 0u,                      \
+    .ti_ats_rate         = 0u,                      \
+    .ti_inzd_mute        = false,                   \
+    .ti_dfms_stereo      = false,                   \
+    .ti_pcmz_en          = true,                    \
+    .ti_dz_mode          = 0u,                      \
+    .ad1955_mclk_mode    = 0u,                      \
+    .ad1955_zflag_low    = false,                   \
+    .ad1955_sacd_cfg     = 0u                       \
 }
 
 #endif /* DFUNI_CONFIG_H */

@@ -69,6 +69,18 @@ void     audio_engine_set_thd_comp(int16_t c2, int16_t c3);
 void     audio_engine_set_phase_invert(bool invert);
 void     audio_engine_set_deemphasis(bool enable);
 void     audio_engine_set_hw_vol_sync(bool sync);
+void     audio_engine_set_dac_power_down(bool pdn);
+void     audio_engine_set_i2c_addr(uint8_t addr_7bit);
+void     audio_engine_set_ti_os_rate(uint8_t os_rate);
+void     audio_engine_set_ti_ats_rate(uint8_t ats_rate);
+void     audio_engine_set_ti_inzd_mute(bool en);
+void     audio_engine_set_ti_dfms_stereo(bool en);
+void     audio_engine_set_ti_pcmz_en(bool en);
+void     audio_engine_set_ti_dz_mode(uint8_t dz_mode);
+void     audio_engine_set_ad1955_mclk_mode(uint8_t mode);
+void     audio_engine_set_ad1955_zflag_low(bool active_low);
+void     audio_engine_set_ad1955_sacd_cfg(uint8_t sacd_cfg);
+bool     audio_engine_soft_reset_dac(void);
 bool     audio_engine_probe_dac(void);
 bool     audio_engine_reapply_dac(void);
 

@@ -9,7 +9,7 @@
 #include "hardware/sync.h"
 
 #define CONFIG_STORE_MAGIC    0x44465532u /* "DFU2" */
-#define CONFIG_STORE_VERSION  1u
+#define CONFIG_STORE_VERSION  3u
 #define CONFIG_FLASH_OFFSET   (PICO_FLASH_SIZE_BYTES - FLASH_SECTOR_SIZE)
 
 typedef struct {

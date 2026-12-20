@@ -33,6 +33,10 @@ typedef struct {
                   const dfuni_dac_desc_t *d,
                   const dfuni_runtime_config_t *cfg,
                   dfuni_driver_status_t *st);
+    bool (*soft_reset)(const dfuni_bus_ops_t *bus,
+                       const dfuni_dac_desc_t *d,
+                       const dfuni_runtime_config_t *cfg,
+                       dfuni_driver_status_t *st);
     const char *(*filter_name)(const dfuni_dac_desc_t *d, uint8_t filter_idx);
 } dfuni_vendor_driver_t;
 
@@ -70,6 +74,5 @@ extern const dfuni_vendor_driver_t g_drv_ti_bb;
 extern const dfuni_vendor_driver_t g_drv_analog_dev;
 extern const dfuni_vendor_driver_t g_drv_wolfson;
 extern const dfuni_vendor_driver_t g_drv_rohm;
-extern const dfuni_vendor_driver_t g_drv_npc;
 
 #endif /* DFUNI_DRIVERS_INTERNAL_H */

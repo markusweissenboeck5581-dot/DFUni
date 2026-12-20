@@ -190,7 +190,8 @@ int main(void) {
         volume_pot_set_cal(&g_vol_pot, &pot_cal);
         event_log_push(EVT_INFO, EVT_CFG_LOADED, 1u);
     } else {
-        dfuni_apply_target_defaults(&cfg, 6u); /* Default: CS4398 (I2C1/SPI1) */
+        const dfuni_dac_desc_t *def = dfuni_dac_find_by_cli("cs4398");
+        dfuni_apply_target_defaults(&cfg, def ? def->id : 0u); /* Default: CS4398 (I2C1/SPI1) */
         event_log_push(EVT_INFO, EVT_CFG_DEFAULT, 0u);
     }
     (void)dfuni_enforce_spec(&cfg);

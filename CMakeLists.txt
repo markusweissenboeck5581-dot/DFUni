@@ -50,7 +50,6 @@ add_executable(DFUni
         src/drivers/drv_analog_dev.c
         src/drivers/drv_wolfson.c
         src/drivers/drv_rohm.c
-        src/drivers/drv_npc.c
         src/ssd1309.c
         src/rotary_encoder.c
         src/volume_pot.c

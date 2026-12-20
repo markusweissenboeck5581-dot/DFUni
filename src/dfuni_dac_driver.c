@@ -12,8 +12,7 @@ static const dfuni_vendor_driver_t *const g_vendor_drivers[DFUNI_VENDOR_COUNT] =
     [DFUNI_VENDOR_TI_BB]          = &g_drv_ti_bb,
     [DFUNI_VENDOR_ANALOG_DEV]     = &g_drv_analog_dev,
     [DFUNI_VENDOR_WOLFSON]        = &g_drv_wolfson,
-    [DFUNI_VENDOR_ROHM]           = &g_drv_rohm,
-    [DFUNI_VENDOR_NPC]            = &g_drv_npc
+    [DFUNI_VENDOR_ROHM]           = &g_drv_rohm
 };
 
 uint8_t dfuni_vol_step_to_atten_05db(uint8_t vol_step) {
@@ -64,11 +63,15 @@ static void prepare_safe_cfg(const dfuni_runtime_config_t *in,
     *out_drv  = g_vendor_drivers[d->vendor];
 }
 
-static void reset_status(dfuni_driver_status_t *st, const dfuni_vendor_driver_t *drv) {
+static void reset_status(dfuni_driver_status_t *st,
+                         const dfuni_vendor_driver_t *drv,
+                         dfuni_ctrl_bus_t bus_mode) {
     if (!st) return;
     memset(st, 0, sizeof(*st));
-    st->bus_ok      = true;
-    st->driver_name = drv ? drv->name : "none";
+    st->bus_ok          = true;
+    st->driver_name     = drv ? drv->name : "none";
+    st->active_ctrl_bus = bus_mode;
+    st->fallback_used   = false;
 }
 
 bool dfuni_drv_init_and_apply(const dfuni_bus_ops_t *bus,
@@ -79,7 +82,7 @@ bool dfuni_drv_init_and_apply(const dfuni_bus_ops_t *bus,
     const dfuni_dac_desc_t *d = NULL;
     const dfuni_vendor_driver_t *drv = NULL;
     prepare_safe_cfg(cfg, &safe, &d, &drv);
-    reset_status(out_status, drv);
+    reset_status(out_status, drv, safe.ctrl_bus);
     if (!drv || !drv->apply) return false;
     if (safe.ctrl_bus != DFUNI_CTRL_HW && !bus) {
         if (out_status) out_status->bus_ok = false;
@@ -98,7 +101,7 @@ bool dfuni_drv_set_volume(const dfuni_bus_ops_t *bus,
     const dfuni_vendor_driver_t *drv = NULL;
     prepare_safe_cfg(cfg, &safe, &d, &drv);
     safe.volume_step = (vol_step > 100u) ? 100u : vol_step;
-    reset_status(out_status, drv);
+    reset_status(out_status, drv, safe.ctrl_bus);
     if (!drv || !drv->set_volume) return false;
     if (safe.ctrl_bus != DFUNI_CTRL_HW && !bus) {
         if (out_status) out_status->bus_ok = false;
@@ -117,7 +120,7 @@ bool dfuni_drv_set_mute(const dfuni_bus_ops_t *bus,
     const dfuni_vendor_driver_t *drv = NULL;
     prepare_safe_cfg(cfg, &safe, &d, &drv);
     safe.muted = muted;
-    reset_status(out_status, drv);
+    reset_status(out_status, drv, safe.ctrl_bus);
     if (!drv || !drv->set_mute) return false;
     if (safe.ctrl_bus != DFUNI_CTRL_HW && !bus) {
         if (out_status) out_status->bus_ok = false;
@@ -140,7 +143,7 @@ bool dfuni_drv_set_filter(const dfuni_bus_ops_t *bus,
     } else {
         safe.internal_filter_idx = 0u;
     }
-    reset_status(out_status, drv);
+    reset_status(out_status, drv, safe.ctrl_bus);
     if (!drv || !drv->set_filter) return false;
     if (safe.ctrl_bus != DFUNI_CTRL_HW && !bus) {
         if (out_status) out_status->bus_ok = false;
@@ -157,13 +160,33 @@ bool dfuni_drv_probe(const dfuni_bus_ops_t *bus,
     const dfuni_dac_desc_t *d = NULL;
     const dfuni_vendor_driver_t *drv = NULL;
     prepare_safe_cfg(cfg, &safe, &d, &drv);
-    reset_status(out_status, drv);
+    reset_status(out_status, drv, safe.ctrl_bus);
     if (!drv || !drv->probe) return false;
     if (safe.ctrl_bus != DFUNI_CTRL_HW && !bus) {
         if (out_status) out_status->bus_ok = false;
         return false;
     }
     return drv->probe(bus, d, &safe, out_status);
+}
+
+bool dfuni_drv_soft_reset(const dfuni_bus_ops_t *bus,
+                          const dfuni_runtime_config_t *cfg,
+                          dfuni_driver_status_t *out_status) {
+    if (!cfg) return false;
+    dfuni_runtime_config_t safe;
+    const dfuni_dac_desc_t *d = NULL;
+    const dfuni_vendor_driver_t *drv = NULL;
+    prepare_safe_cfg(cfg, &safe, &d, &drv);
+    reset_status(out_status, drv, safe.ctrl_bus);
+    if (!drv) return false;
+    if (safe.ctrl_bus != DFUNI_CTRL_HW && !bus) {
+        if (out_status) out_status->bus_ok = false;
+        return false;
+    }
+    if (drv->soft_reset) {
+        return drv->soft_reset(bus, d, &safe, out_status);
+    }
+    return drv->apply ? drv->apply(bus, d, &safe, out_status) : false;
 }
 
 const char *dfuni_drv_filter_name(uint16_t dac_id, uint8_t filter_idx) {

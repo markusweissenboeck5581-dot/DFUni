@@ -2,8 +2,7 @@
 /* SPDX-License-Identifier: LicenseRef-AllRightsReserved-NonCommercial */
 
 /* ============================================================================
- * DFUni Driver: Cirrus Logic / Crystal Semiconductor Family (11 targets)
- *   - HW-strapped: CS4329, CS4390 (zero bus writes)
+ * DFUni Driver: Cirrus Logic / Crystal Semiconductor Family (9 I2C/SPI targets)
  *   - Classic 8-bit: CS4391A, CS4392, CS4396, CS4397, CS4398, CS43122
  *     (I2C1 [reg, val] & 3-byte SPI1 [(addr<<1), reg, val])
  *   - MasterHIFI 16-bit paged: CS4399, CS43131, CS43198

@@ -70,6 +70,18 @@ typedef enum {
     UART_CMD_SET_THD,
     UART_CMD_SET_PHASE,
     UART_CMD_SET_DEEMP,
+    UART_CMD_SET_DAC_PWRDN,
+    UART_CMD_SET_I2C_ADDR,
+    UART_CMD_SET_TI_OS,
+    UART_CMD_SET_TI_ATS,
+    UART_CMD_SET_TI_INZD,
+    UART_CMD_SET_TI_DFMS,
+    UART_CMD_SET_TI_PCMZ,
+    UART_CMD_SET_TI_DZ,
+    UART_CMD_SET_AD_MCLK,
+    UART_CMD_SET_AD_ZFLAG,
+    UART_CMD_SET_AD_SACD,
+    UART_CMD_SOFT_RESET_DAC,
     UART_CMD_PROBE_DAC,
     UART_CMD_APPLY_DAC,
     UART_CMD_I2C_SCAN,
@@ -104,6 +116,7 @@ typedef struct {
         siggen_channel_t     gen_ch;
         float                fval;
         struct { int16_t c2; int16_t c3; } thd;
+        struct { uint8_t mask; uint8_t val; } sacd;
     } arg;
     char raw_line[UART_LINE_BUF_SIZE];
 } uart_cmd_t;
